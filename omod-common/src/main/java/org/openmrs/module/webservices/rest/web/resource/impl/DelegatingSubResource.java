@@ -16,6 +16,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.ConversionUtil;
 import org.openmrs.module.webservices.rest.web.RequestContext;
 import org.openmrs.module.webservices.rest.web.annotation.RepHandler;
@@ -23,6 +24,7 @@ import org.openmrs.module.webservices.rest.web.api.RestService;
 import org.openmrs.module.webservices.rest.web.representation.RefRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.PageableResult;
+import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.module.webservices.rest.web.resource.api.Resource;
 import org.openmrs.module.webservices.rest.web.resource.api.SubResource;
 import org.openmrs.module.webservices.rest.web.response.ConversionException;
@@ -170,7 +172,8 @@ public abstract class DelegatingSubResource<T, P, PR extends DelegatingCrudResou
 	 * @see SubResource#getAll(java.lang.String, RequestContext)
 	 */
 	@Override
-	public SimpleObject getAll(String parentUniqueId, RequestContext context) throws ResponseException {
+	public TypedSimpleObject<PageableResultDto<T>> getAll(String parentUniqueId, RequestContext context)
+	        throws ResponseException {
 		P parent = getParentResource().getByUniqueId(parentUniqueId);
 		PageableResult<T> result = doGetAll(parent, context);
 		return result.toSimpleObject(this);
