@@ -221,12 +221,10 @@ public abstract class DelegatingCrudResource<T> extends BaseDelegatingResource<T
 				throw new IllegalArgumentException("No handler is specified for " + RestConstants.REQUEST_PROPERTY_FOR_TYPE
 				        + "=" + context.getType());
 			PageableResult<T> result = handler.getAllByType(context);
-			TypedSimpleObject<PageableResultDto<T>> typedResult = result.toSimpleObject(this);
-			return typedResult;
+			return result.toSimpleObject(this);
 		} else {
 			PageableResult<T> result = doGetAll(context);
-			TypedSimpleObject<PageableResultDto<T>> typedResult = result.toSimpleObject(this);
-			return typedResult;
+			return result.toSimpleObject(this);
 		}
 	}
 	

@@ -22,9 +22,9 @@ public class PageableResultDto<T> {
 	
 	private List<?> results;
 	
-	private Long totalCount;
-	
 	private List<Hyperlink> links;
+	
+	private Long totalCount;
 	
 	public List<?> getResults() {
 		return results;

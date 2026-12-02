@@ -72,10 +72,15 @@ public abstract class BasePageableResult<T> implements PageableResult<T> {
 				links.add(context.getPreviousLink());
 			dto.setLinks(links);
 		}
-		if (Boolean.valueOf(context.getParameter("totalCount"))) {
+		boolean includeTotalCount = Boolean.valueOf(context.getParameter("totalCount"));
+		if (includeTotalCount) {
 			dto.setTotalCount(getTotalCount());
 		}
-		return ConversionUtil.toTypedSimpleObject(dto);
+		TypedSimpleObject<PageableResultDto<T>> ret = ConversionUtil.toTypedSimpleObject(dto);
+		if (includeTotalCount && dto.getTotalCount() == null) {
+			ret.put("totalCount", null);
+		}
+		return ret;
 	}
 	
 }

@@ -102,6 +102,21 @@ public class ConceptController1_8Test extends MainResourceControllerTest {
 	}
 	
 	@Test
+	public void shouldGetConceptsInXMLWithResultsBeforeLinks() throws Exception {
+		MockHttpServletRequest req = request(RequestMethod.GET, getURI());
+		req.addParameter("limit", "1");
+		req.addHeader("Accept", "application/xml");
+		MockHttpServletResponse result = handle(req);
+		
+		String xml = result.getContentAsString();
+		int resultsIdx = xml.indexOf("<results>");
+		int linksIdx = xml.indexOf("<links>");
+		Assert.assertTrue("Expected <results> in XML: " + xml, resultsIdx >= 0);
+		Assert.assertTrue("Expected <links> in XML: " + xml, linksIdx >= 0);
+		Assert.assertTrue("Expected <results> before <links> in XML: " + xml, resultsIdx < linksIdx);
+	}
+	
+	@Test
 	public void shouldReturnFullRepXML() throws Exception {
 		MockHttpServletRequest request = newGetRequest(getURI() + "/" + getUuid(), new Parameter(
 		        RestConstants.REQUEST_PROPERTY_FOR_REPRESENTATION, RestConstants.REPRESENTATION_FULL));

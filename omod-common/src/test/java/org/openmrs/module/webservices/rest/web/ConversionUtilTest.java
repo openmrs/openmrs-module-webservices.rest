@@ -17,6 +17,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
@@ -388,6 +389,46 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 		Assert.assertEquals(Long.valueOf(42L), result.get("totalCount"));
 		Assert.assertFalse(result.containsKey("links"));
 		Assert.assertFalse(result.containsKey("class"));
+	}
+	
+	@Test
+	public void toTypedSimpleObject_shouldPreserveFieldOrderAndAppendComputedPropertiesSorted() {
+		SubPojo pojo = new SubPojo();
+		TypedSimpleObject<SubPojo> result = ConversionUtil.toTypedSimpleObject(pojo);
+		Assert.assertEquals(Arrays.asList("baseField", "first", "second", "alphaComputed", "zetaComputed"),
+		    new ArrayList<>(result.keySet()));
+	}
+	
+	public static class BasePojo {
+		
+		private String baseField = "base";
+		
+		public String getBaseField() {
+			return baseField;
+		}
+	}
+	
+	public static class SubPojo extends BasePojo {
+		
+		private String first = "1";
+		
+		private String second = "2";
+		
+		public String getFirst() {
+			return first;
+		}
+		
+		public String getSecond() {
+			return second;
+		}
+		
+		public String getZetaComputed() {
+			return "z";
+		}
+		
+		public String getAlphaComputed() {
+			return "a";
+		}
 	}
 	
 	@Test

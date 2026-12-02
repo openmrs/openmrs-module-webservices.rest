@@ -37,6 +37,7 @@ import org.openmrs.util.LocaleUtility;
 
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -45,6 +46,7 @@ import java.lang.reflect.TypeVariable;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -52,6 +54,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -627,18 +630,33 @@ public class ConversionUtil {
 		}
 		TypedSimpleObject<T> ret = new TypedSimpleObject<>();
 		try {
-			PropertyDescriptor[] descriptors = PropertyUtils.getPropertyDescriptors(value);
-			for (PropertyDescriptor pd : descriptors) {
+			Map<String, PropertyDescriptor> readableProps = new TreeMap<>();
+			for (PropertyDescriptor pd : PropertyUtils.getPropertyDescriptors(value)) {
 				String name = pd.getName();
-				if ("class".equals(name)) {
-					continue;
+				if (!"class".equals(name) && PropertyUtils.getReadMethod(pd) != null) {
+					readableProps.put(name, pd);
 				}
-				Method readMethod = PropertyUtils.getReadMethod(pd);
-				if (readMethod != null) {
-					Object propVal = PropertyUtils.getProperty(value, name);
-					if (propVal != null) {
-						ret.put(name, propVal);
+			}
+			List<Class<?>> hierarchy = new ArrayList<>();
+			for (Class<?> c = value.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+				hierarchy.add(c);
+			}
+			Collections.reverse(hierarchy);
+			for (Class<?> c : hierarchy) {
+				for (Field field : c.getDeclaredFields()) {
+					String name = field.getName();
+					if (readableProps.remove(name) != null) {
+						Object propVal = PropertyUtils.getProperty(value, name);
+						if (propVal != null) {
+							ret.put(name, propVal);
+						}
 					}
+				}
+			}
+			for (String name : readableProps.keySet()) {
+				Object propVal = PropertyUtils.getProperty(value, name);
+				if (propVal != null) {
+					ret.put(name, propVal);
 				}
 			}
 		}
