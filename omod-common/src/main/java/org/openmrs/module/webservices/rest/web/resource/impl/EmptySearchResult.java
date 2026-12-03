@@ -30,7 +30,7 @@ public class EmptySearchResult<T> implements PageableResult<T> {
 	public TypedSimpleObject<PageableResultDto<T>> toSimpleObject(Converter<? super T> preferredConverter) throws ResponseException {
 		PageableResultDto<T> dto = new PageableResultDto<>();
 		dto.setResults(Collections.emptyList());
-		return ConversionUtil.toTypedSimpleObject(dto);
+		return ConversionUtil.toTypedSimpleObject(dto, null, preferredConverter);
 	}
 	
 }

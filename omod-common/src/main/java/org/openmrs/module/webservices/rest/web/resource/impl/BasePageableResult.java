@@ -51,17 +51,8 @@ public abstract class BasePageableResult<T> implements PageableResult<T> {
 	 */
 	@Override
 	public TypedSimpleObject<PageableResultDto<T>> toSimpleObject(Converter<? super T> preferredConverter) throws ResponseException {
-		List<Object> results = new ArrayList<>();
-		for (T match : getPageOfResults()) {
-			Object converted = ConversionUtil.convertToRepresentation(match, context.getRepresentation(), preferredConverter);
-			if (converted == ConversionUtil.PRIVILEGE_DENIED) {
-				continue;
-			}
-			results.add(converted);
-		}
-		
 		PageableResultDto<T> dto = new PageableResultDto<>();
-		dto.setResults(results);
+		dto.setResults(getPageOfResults());
 		
 		boolean hasMore = hasMoreResults();
 		if (context.getStartIndex() > 0 || hasMore) {
@@ -76,7 +67,8 @@ public abstract class BasePageableResult<T> implements PageableResult<T> {
 		if (includeTotalCount) {
 			dto.setTotalCount(getTotalCount());
 		}
-		TypedSimpleObject<PageableResultDto<T>> ret = ConversionUtil.toTypedSimpleObject(dto);
+		TypedSimpleObject<PageableResultDto<T>> ret = ConversionUtil.toTypedSimpleObject(dto, context.getRepresentation(),
+		    preferredConverter);
 		if (includeTotalCount && dto.getTotalCount() == null) {
 			ret.put("totalCount", null);
 		}

@@ -20,17 +20,17 @@ import org.openmrs.module.webservices.rest.web.Hyperlink;
  */
 public class PageableResultDto<T> {
 	
-	private List<?> results;
+	private List<T> results;
 	
 	private List<Hyperlink> links;
 	
 	private Long totalCount;
 	
-	public List<?> getResults() {
+	public List<T> getResults() {
 		return results;
 	}
 	
-	public void setResults(List<?> results) {
+	public void setResults(List<T> results) {
 		this.results = results;
 	}
 	

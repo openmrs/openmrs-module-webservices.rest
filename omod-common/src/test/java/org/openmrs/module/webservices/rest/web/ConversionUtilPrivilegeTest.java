@@ -24,8 +24,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Converter;
+import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResource;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription;
 import org.openmrs.web.test.jupiter.BaseModuleWebContextSensitiveTest;
@@ -47,6 +49,20 @@ public class ConversionUtilPrivilegeTest extends BaseModuleWebContextSensitiveTe
 		Object result = ConversionUtil.convertToRepresentation(input, Representation.DEFAULT, new DeniedTestResource());
 
 		assertSame(ConversionUtil.PRIVILEGE_DENIED, result);
+	}
+
+	@Test
+	public void toTypedSimpleObjectPageable_shouldSkipPrivilegeDeniedElements() {
+		Context.logout();
+		PageableResultDto<TestDelegate> dto = new PageableResultDto<>();
+		dto.setResults(Arrays.asList(new TestDelegate("a"), new TestDelegate("b")));
+
+		TypedSimpleObject<PageableResultDto<TestDelegate>> result = ConversionUtil.toTypedSimpleObject(dto,
+		    Representation.DEFAULT, new AlternatingTestResource());
+
+		List<?> items = (List<?>) result.get("results");
+		assertEquals(1, items.size());
+		assertEquals("a", ((SimpleObject) items.get(0)).get("uuid"));
 	}
 
 	@Test

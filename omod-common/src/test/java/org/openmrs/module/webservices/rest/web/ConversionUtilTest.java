@@ -378,12 +378,12 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 	
 	@Test
 	public void toTypedSimpleObject_shouldReflectivelyConvertPojoAndOmitNullsAndClassProperty() {
-		PageableResultDto<String> dto = new PageableResultDto<>();
-		dto.setResults(Collections.<SimpleObject>singletonList(new SimpleObject().add("key", "val")));
+		PageableResultDto<SimpleObject> dto = new PageableResultDto<>();
+		dto.setResults(Collections.singletonList(new SimpleObject().add("key", "val")));
 		dto.setTotalCount(42L);
 		// links is left null
 		
-		TypedSimpleObject<PageableResultDto<String>> result = ConversionUtil.toTypedSimpleObject(dto);
+		TypedSimpleObject<PageableResultDto<SimpleObject>> result = ConversionUtil.toTypedSimpleObject(dto);
 		Assert.assertNotNull(result);
 		Assert.assertTrue(result.containsKey("results"));
 		Assert.assertEquals(Long.valueOf(42L), result.get("totalCount"));
@@ -434,5 +434,26 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 	@Test
 	public void toTypedSimpleObject_shouldReturnNullWhenGivenNull() {
 		Assert.assertNull(ConversionUtil.toTypedSimpleObject(null));
+	}
+	
+	@Test
+	public void toTypedSimpleObjectPageable_shouldPassThroughElementsWithoutConverter() {
+		Object raw = new Object();
+		PageableResultDto<Object> dto = new PageableResultDto<>();
+		dto.setResults(Collections.singletonList(raw));
+		dto.setLinks(Collections.<Hyperlink> emptyList());
+		dto.setTotalCount(1L);
+		
+		TypedSimpleObject<PageableResultDto<Object>> result = ConversionUtil.toTypedSimpleObject(dto, Representation.REF,
+		    null);
+		Assert.assertEquals(Arrays.asList("results", "links", "totalCount"), new ArrayList<>(result.keySet()));
+		List<?> items = (List<?>) result.get("results");
+		Assert.assertEquals(1, items.size());
+		Assert.assertSame(raw, items.get(0));
+	}
+	
+	@Test
+	public void toTypedSimpleObjectPageable_shouldReturnNullWhenGivenNullDto() {
+		Assert.assertNull(ConversionUtil.toTypedSimpleObject((PageableResultDto<Object>) null, Representation.REF, null));
 	}
 }

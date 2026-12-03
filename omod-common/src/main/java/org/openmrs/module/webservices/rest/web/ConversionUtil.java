@@ -26,6 +26,7 @@ import org.openmrs.module.webservices.rest.web.representation.CustomRepresentati
 import org.openmrs.module.webservices.rest.web.representation.DefaultRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Converter;
+import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.module.webservices.rest.web.resource.api.Resource;
 import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResource;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription;
@@ -662,6 +663,37 @@ public class ConversionUtil {
 		}
 		catch (Exception e) {
 			throw new ConversionException("Failed to convert " + value.getClass().getName() + " to TypedSimpleObject", e);
+		}
+		return ret;
+	}
+	
+	/**
+	 * Converts a {@link PageableResultDto} into a {@link TypedSimpleObject}, converting each item in
+	 * {@code results} to the requested representation while preserving key order, omitting
+	 * privilege-denied items, and passing through items without a registered converter.
+	 *
+	 * @param dto the DTO to convert
+	 * @param rep the target representation for items in {@code results}
+	 * @param converter the preferred converter, or null to look up by item class
+	 * @param <T> the element type of the DTO
+	 * @return the converted TypedSimpleObject, or null if dto is null
+	 */
+	public static <T> TypedSimpleObject<PageableResultDto<T>> toTypedSimpleObject(PageableResultDto<T> dto,
+	        Representation rep, Converter<? super T> converter) {
+		if (dto == null) {
+			return null;
+		}
+		TypedSimpleObject<PageableResultDto<T>> ret = toTypedSimpleObject(dto);
+		if (dto.getResults() != null) {
+			List<Object> converted = new ArrayList<>(dto.getResults().size());
+			for (T match : dto.getResults()) {
+				Object item = convertToRepresentation(match, rep, converter);
+				if (item == PRIVILEGE_DENIED) {
+					continue;
+				}
+				converted.add(item);
+			}
+			ret.put("results", converted);
 		}
 		return ret;
 	}
