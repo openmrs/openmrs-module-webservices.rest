@@ -11,26 +11,28 @@ package org.openmrs.module.webservices.rest.web.resource.api;
 
 import java.util.List;
 
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.Hyperlink;
 
 /**
  * Data transfer object representing a paginated list of results.
  * 
- * @param <T> the underlying type of the elements in the result set
+ * @param <T> the underlying type of the elements in the result set; each element of
+ * {@code results} is the converted representation of a {@code T}
  */
 public class PageableResultDto<T> {
 	
-	private List<?> results;
+	private List<TypedSimpleObject<T>> results;
 	
 	private List<Hyperlink> links;
 	
 	private Long totalCount;
 	
-	public List<?> getResults() {
+	public List<TypedSimpleObject<T>> getResults() {
 		return results;
 	}
 	
-	public void setResults(List<?> results) {
+	public void setResults(List<TypedSimpleObject<T>> results) {
 		this.results = results;
 	}
 	

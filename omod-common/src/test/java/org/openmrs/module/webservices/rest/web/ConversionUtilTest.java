@@ -34,6 +34,7 @@ import org.openmrs.module.webservices.rest.SimpleObject;
 import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.representation.CustomRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
+import org.openmrs.module.webservices.rest.web.response.ConversionException;
 import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.web.test.BaseModuleWebContextSensitiveTest;
 
@@ -379,7 +380,7 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 	@Test
 	public void toTypedSimpleObject_shouldReflectivelyConvertPojoAndOmitNullsAndClassProperty() {
 		PageableResultDto<String> dto = new PageableResultDto<>();
-		dto.setResults(Collections.<SimpleObject>singletonList(new SimpleObject().add("key", "val")));
+		dto.setResults(Collections.singletonList(new TypedSimpleObject<String>().add("key", "val")));
 		dto.setTotalCount(42L);
 		// links is left null
 		
@@ -389,6 +390,16 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 		Assert.assertEquals(Long.valueOf(42L), result.get("totalCount"));
 		Assert.assertFalse(result.containsKey("links"));
 		Assert.assertFalse(result.containsKey("class"));
+	}
+	
+	@Test
+	public void convertToTypedRepresentation_shouldReturnNullForNullInput() {
+		Assert.assertNull(ConversionUtil.convertToTypedRepresentation(null, Representation.REF, null));
+	}
+	
+	@Test(expected = ConversionException.class)
+	public void convertToTypedRepresentation_shouldFailWhenThereIsNoConverter() {
+		ConversionUtil.convertToTypedRepresentation(new Object(), Representation.REF, null);
 	}
 	
 	@Test

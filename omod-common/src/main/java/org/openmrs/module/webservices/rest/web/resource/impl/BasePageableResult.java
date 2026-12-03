@@ -51,13 +51,13 @@ public abstract class BasePageableResult<T> implements PageableResult<T> {
 	 */
 	@Override
 	public TypedSimpleObject<PageableResultDto<T>> toSimpleObject(Converter<? super T> preferredConverter) throws ResponseException {
-		List<Object> results = new ArrayList<>();
+		List<TypedSimpleObject<T>> results = new ArrayList<>();
 		for (T match : getPageOfResults()) {
-			Object converted = ConversionUtil.convertToRepresentation(match, context.getRepresentation(), preferredConverter);
-			if (converted == ConversionUtil.PRIVILEGE_DENIED) {
-				continue;
+			TypedSimpleObject<T> converted = ConversionUtil.convertToTypedRepresentation(match, context.getRepresentation(),
+			    preferredConverter);
+			if (converted != null) {
+				results.add(converted);
 			}
-			results.add(converted);
 		}
 		
 		PageableResultDto<T> dto = new PageableResultDto<>();

@@ -9,6 +9,8 @@
  */
 package org.openmrs.module.webservices.rest;
 
+import java.util.Map;
+
 import com.thoughtworks.xstream.annotations.XStreamAlias;
 
 /**
@@ -39,6 +41,16 @@ public class TypedSimpleObject<T> extends SimpleObject {
 	 */
 	public TypedSimpleObject(int initialCapacity) {
 		super(initialCapacity);
+	}
+	
+	/**
+	 * Creates a {@code TypedSimpleObject} containing a copy of the given properties.
+	 *
+	 * @param properties the properties to copy into this object
+	 */
+	public TypedSimpleObject(Map<String, ?> properties) {
+		super(properties.size());
+		putAll(properties);
 	}
 	
 	/**

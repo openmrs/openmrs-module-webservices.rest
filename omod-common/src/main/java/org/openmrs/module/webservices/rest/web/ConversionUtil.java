@@ -432,11 +432,8 @@ public class ConversionUtil {
 				// otherwise we have no choice but to return the plain object
 				return o;
 			}
-			if (converter instanceof BaseDelegatingResource) {
-				String requiredPrivilege = ((BaseDelegatingResource<?>) converter).getRequiredGetPrivilege();
-				if (requiredPrivilege != null && !Context.hasPrivilege(requiredPrivilege)) {
-					return PRIVILEGE_DENIED;
-				}
+			if (isPrivilegeDenied(converter)) {
+				return PRIVILEGE_DENIED;
 			}
 			try {
 				return converter.asRepresentation(o, rep);
@@ -445,6 +442,53 @@ public class ConversionUtil {
 				throw new ConversionException("converting " + o.getClass() + " to " + rep, ex);
 			}
 		}
+	}
+	
+	/**
+	 * Converts an object to its representation using a converter, and returns it as a
+	 * {@link TypedSimpleObject}. Unlike
+	 * {@link #convertToRepresentation(Object, Representation, Converter)}, this always goes through a
+	 * converter and so can never return a raw object, a list or a privilege-denied marker.
+	 * 
+	 * @param o the object to convert
+	 * @param rep the representation to convert to
+	 * @param converter the converter to use; if null, the converter registered for the class of
+	 *            <code>o</code> is used
+	 * @param <T> the type of the object
+	 * @return the representation of o, or null if o is null or the user lacks the privilege required
+	 *         to view it
+	 * @throws ConversionException if there is no converter for o, or the conversion fails
+	 */
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	public static <T> TypedSimpleObject<T> convertToTypedRepresentation(T o, Representation rep,
+	        Converter<? super T> converter) throws ConversionException {
+		if (o == null) {
+			return null;
+		}
+		o = new HibernateLazyLoader().load(o);
+		Converter<? super T> toUse = converter != null ? converter : (Converter) getConverter(o.getClass());
+		if (toUse == null) {
+			throw new ConversionException("No converter found for " + o.getClass());
+		}
+		if (isPrivilegeDenied(toUse)) {
+			return null;
+		}
+		SimpleObject representation;
+		try {
+			representation = toUse.asRepresentation(o, rep);
+		}
+		catch (Exception ex) {
+			throw new ConversionException("converting " + o.getClass() + " to " + rep, ex);
+		}
+		return representation == null ? null : new TypedSimpleObject<T>(representation);
+	}
+	
+	private static boolean isPrivilegeDenied(Converter<?> converter) {
+		if (converter instanceof BaseDelegatingResource) {
+			String requiredPrivilege = ((BaseDelegatingResource<?>) converter).getRequiredGetPrivilege();
+			return requiredPrivilege != null && !Context.hasPrivilege(requiredPrivilege);
+		}
+		return false;
 	}
 	
 	/**

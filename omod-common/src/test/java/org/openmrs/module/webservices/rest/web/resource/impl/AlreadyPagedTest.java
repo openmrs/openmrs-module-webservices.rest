@@ -21,11 +21,13 @@ import java.util.List;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.openmrs.Order;
 import org.openmrs.Patient;
 import org.openmrs.module.webservices.rest.SimpleObject;
-import org.openmrs.module.webservices.rest.web.ConversionUtil;
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.RequestContext;
+import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Converter;
 import org.openmrs.web.test.BaseModuleWebContextSensitiveTest;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -52,7 +54,10 @@ public class AlreadyPagedTest extends BaseModuleWebContextSensitiveTest {
 	@Before
 	public void setUp() {
 		
-		converter = ConversionUtil.getConverter(Order.class);
+		// the resources that provide real converters live in omod, so use a stub here
+		converter = Mockito.mock(Converter.class);
+		Mockito.when(converter.asRepresentation(Mockito.any(Order.class), Mockito.any(Representation.class)))
+		        .thenAnswer(invocation -> new SimpleObject());
 		
 		order1.setPatient(patientWithOrders);
 		order2.setPatient(patientWithOrders);
@@ -141,5 +146,18 @@ public class AlreadyPagedTest extends BaseModuleWebContextSensitiveTest {
 		SimpleObject result = paged.toSimpleObject(converter);
 		
 		assertFalse(result.containsKey("totalCount"));
+	}
+	
+	@Test
+	public void toSimpleObject_shouldReturnEveryResultAsTypedSimpleObject() throws Exception {
+		AlreadyPaged<Order> paged = new AlreadyPaged<Order>(context, orders, false);
+		
+		SimpleObject result = paged.toSimpleObject(converter);
+		
+		List<?> results = (List<?>) result.get("results");
+		assertThat(results.size(), is(orders.size()));
+		for (Object item : results) {
+			assertTrue(item instanceof TypedSimpleObject);
+		}
 	}
 }
