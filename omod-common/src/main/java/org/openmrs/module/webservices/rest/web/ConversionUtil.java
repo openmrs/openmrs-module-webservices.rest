@@ -683,7 +683,7 @@ public class ConversionUtil {
 		if (dto == null) {
 			return null;
 		}
-		TypedSimpleObject<PageableResultDto<T>> ret = toTypedSimpleObject(dto);
+		TypedSimpleObject<PageableResultDto<T>> ret = new TypedSimpleObject<>();
 		if (dto.getResults() != null) {
 			List<Object> converted = new ArrayList<>(dto.getResults().size());
 			for (T match : dto.getResults()) {
@@ -694,6 +694,12 @@ public class ConversionUtil {
 				converted.add(item);
 			}
 			ret.put("results", converted);
+		}
+		if (dto.getLinks() != null) {
+			ret.put("links", dto.getLinks());
+		}
+		if (dto.getTotalCount() != null) {
+			ret.put("totalCount", dto.getTotalCount());
 		}
 		return ret;
 	}
