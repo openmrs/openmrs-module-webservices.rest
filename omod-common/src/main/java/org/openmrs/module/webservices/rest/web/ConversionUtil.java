@@ -20,11 +20,13 @@ import org.openmrs.Voidable;
 import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.api.RestService;
 import org.openmrs.module.webservices.rest.web.representation.CustomRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.DefaultRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Converter;
+import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.module.webservices.rest.web.resource.api.Resource;
 import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResource;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription;
@@ -34,7 +36,9 @@ import org.openmrs.module.webservices.rest.web.response.ConversionException;
 import org.openmrs.util.HandlerUtil;
 import org.openmrs.util.LocaleUtility;
 
+import java.beans.PropertyDescriptor;
 import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -43,6 +47,7 @@ import java.lang.reflect.TypeVariable;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -50,6 +55,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -609,5 +615,92 @@ public class ConversionUtil {
 		}
 
 		return desc;
+	}
+
+	/**
+	 * Converts any POJO into a {@link TypedSimpleObject} reflectively using JavaBean property descriptors.
+	 * Properties with null values and the "class" property are omitted.
+	 *
+	 * @param value the object to convert
+	 * @param <T> the type of the object
+	 * @return a TypedSimpleObject populated with property-name to value mappings, or null if value is null
+	 */
+	public static <T> TypedSimpleObject<T> toTypedSimpleObject(T value) {
+		if (value == null) {
+			return null;
+		}
+		TypedSimpleObject<T> ret = new TypedSimpleObject<>();
+		try {
+			Map<String, PropertyDescriptor> readableProps = new TreeMap<>();
+			for (PropertyDescriptor pd : PropertyUtils.getPropertyDescriptors(value)) {
+				String name = pd.getName();
+				if (!"class".equals(name) && PropertyUtils.getReadMethod(pd) != null) {
+					readableProps.put(name, pd);
+				}
+			}
+			List<Class<?>> hierarchy = new ArrayList<>();
+			for (Class<?> c = value.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+				hierarchy.add(c);
+			}
+			Collections.reverse(hierarchy);
+			for (Class<?> c : hierarchy) {
+				for (Field field : c.getDeclaredFields()) {
+					String name = field.getName();
+					if (readableProps.remove(name) != null) {
+						Object propVal = PropertyUtils.getProperty(value, name);
+						if (propVal != null) {
+							ret.put(name, propVal);
+						}
+					}
+				}
+			}
+			for (String name : readableProps.keySet()) {
+				Object propVal = PropertyUtils.getProperty(value, name);
+				if (propVal != null) {
+					ret.put(name, propVal);
+				}
+			}
+		}
+		catch (Exception e) {
+			throw new ConversionException("Failed to convert " + value.getClass().getName() + " to TypedSimpleObject", e);
+		}
+		return ret;
+	}
+	
+	/**
+	 * Converts a {@link PageableResultDto} into a {@link TypedSimpleObject}, converting each item in
+	 * {@code results} to the requested representation while preserving key order, omitting
+	 * privilege-denied items, and passing through items without a registered converter.
+	 *
+	 * @param dto the DTO to convert
+	 * @param rep the target representation for items in {@code results}
+	 * @param converter the preferred converter, or null to look up by item class
+	 * @param <T> the element type of the DTO
+	 * @return the converted TypedSimpleObject, or null if dto is null
+	 */
+	public static <T> TypedSimpleObject<PageableResultDto<T>> toTypedSimpleObject(PageableResultDto<T> dto,
+	        Representation rep, Converter<? super T> converter) {
+		if (dto == null) {
+			return null;
+		}
+		TypedSimpleObject<PageableResultDto<T>> ret = new TypedSimpleObject<>();
+		if (dto.getResults() != null) {
+			List<Object> converted = new ArrayList<>(dto.getResults().size());
+			for (T match : dto.getResults()) {
+				Object item = convertToRepresentation(match, rep, converter);
+				if (item == PRIVILEGE_DENIED) {
+					continue;
+				}
+				converted.add(item);
+			}
+			ret.put("results", converted);
+		}
+		if (dto.getLinks() != null) {
+			ret.put("links", dto.getLinks());
+		}
+		if (dto.getTotalCount() != null) {
+			ret.put("totalCount", dto.getTotalCount());
+		}
+		return ret;
 	}
 }

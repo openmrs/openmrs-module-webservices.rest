@@ -11,10 +11,12 @@ package org.openmrs.module.webservices.rest.web.resource.impl;
 
 import static org.hamcrest.core.Is.is;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Before;
@@ -107,6 +109,36 @@ public class AlreadyPagedTest extends BaseModuleWebContextSensitiveTest {
 		AlreadyPaged<Order> needsPaging = new AlreadyPaged<Order>(context, orders, false, (long) orders.size());
 		
 		SimpleObject result = needsPaging.toSimpleObject(converter);
+		
+		assertFalse(result.containsKey("totalCount"));
+	}
+	
+	@Test
+	public void toSimpleObject_shouldPreserveKeyOrderResultsLinksTotalCount() throws Exception {
+		request.addParameter("totalCount", "true");
+		AlreadyPaged<Order> paged = new AlreadyPaged<Order>(context, orders, true, (long) orders.size());
+		
+		SimpleObject result = paged.toSimpleObject(converter);
+		
+		assertThat(new ArrayList<String>(result.keySet()), is(Arrays.asList("results", "links", "totalCount")));
+	}
+	
+	@Test
+	public void toSimpleObject_shouldIncludeNullTotalCountWhenCountIsNullAndTotalCountIsTrue() throws Exception {
+		request.addParameter("totalCount", "true");
+		AlreadyPaged<Order> paged = new AlreadyPaged<Order>(context, orders, false);
+		
+		SimpleObject result = paged.toSimpleObject(converter);
+		
+		assertTrue(result.containsKey("totalCount"));
+		assertNull(result.get("totalCount"));
+	}
+	
+	@Test
+	public void toSimpleObject_shouldOmitTotalCountWhenCountIsNullAndTotalCountIsNotTrue() throws Exception {
+		AlreadyPaged<Order> paged = new AlreadyPaged<Order>(context, orders, false);
+		
+		SimpleObject result = paged.toSimpleObject(converter);
 		
 		assertFalse(result.containsKey("totalCount"));
 	}

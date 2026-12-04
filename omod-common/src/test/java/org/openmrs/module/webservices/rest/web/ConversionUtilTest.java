@@ -17,11 +17,13 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Collections;
 import java.util.TimeZone;
 
 import org.apache.commons.beanutils.PropertyUtils;
@@ -29,8 +31,10 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.openmrs.api.ConceptNameType;
 import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.TypedSimpleObject;
 import org.openmrs.module.webservices.rest.web.representation.CustomRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
+import org.openmrs.module.webservices.rest.web.resource.api.PageableResultDto;
 import org.openmrs.web.test.BaseModuleWebContextSensitiveTest;
 
 public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
@@ -371,4 +375,85 @@ public class ConversionUtilTest extends BaseModuleWebContextSensitiveTest {
 	public class GreatGrandchildGenericType_Int extends GrandchildGenericType_Int {}
 	
 	public class ChildMultiGenericType extends BaseMultiGenericType<Integer, String, Temp> {}
+	
+	@Test
+	public void toTypedSimpleObject_shouldReflectivelyConvertPojoAndOmitNullsAndClassProperty() {
+		PageableResultDto<SimpleObject> dto = new PageableResultDto<>();
+		dto.setResults(Collections.singletonList(new SimpleObject().add("key", "val")));
+		dto.setTotalCount(42L);
+		// links is left null
+		
+		TypedSimpleObject<PageableResultDto<SimpleObject>> result = ConversionUtil.toTypedSimpleObject(dto);
+		Assert.assertNotNull(result);
+		Assert.assertTrue(result.containsKey("results"));
+		Assert.assertEquals(Long.valueOf(42L), result.get("totalCount"));
+		Assert.assertFalse(result.containsKey("links"));
+		Assert.assertFalse(result.containsKey("class"));
+	}
+	
+	@Test
+	public void toTypedSimpleObject_shouldPreserveFieldOrderAndAppendComputedPropertiesSorted() {
+		SubPojo pojo = new SubPojo();
+		TypedSimpleObject<SubPojo> result = ConversionUtil.toTypedSimpleObject(pojo);
+		Assert.assertEquals(Arrays.asList("baseField", "first", "second", "alphaComputed", "zetaComputed"),
+		    new ArrayList<>(result.keySet()));
+	}
+	
+	public static class BasePojo {
+		
+		private String baseField = "base";
+		
+		public String getBaseField() {
+			return baseField;
+		}
+	}
+	
+	public static class SubPojo extends BasePojo {
+		
+		private String first = "1";
+		
+		private String second = "2";
+		
+		public String getFirst() {
+			return first;
+		}
+		
+		public String getSecond() {
+			return second;
+		}
+		
+		public String getZetaComputed() {
+			return "z";
+		}
+		
+		public String getAlphaComputed() {
+			return "a";
+		}
+	}
+	
+	@Test
+	public void toTypedSimpleObject_shouldReturnNullWhenGivenNull() {
+		Assert.assertNull(ConversionUtil.toTypedSimpleObject(null));
+	}
+	
+	@Test
+	public void toTypedSimpleObjectPageable_shouldPassThroughElementsWithoutConverter() {
+		Object raw = new Object();
+		PageableResultDto<Object> dto = new PageableResultDto<>();
+		dto.setResults(Collections.singletonList(raw));
+		dto.setLinks(Collections.<Hyperlink> emptyList());
+		dto.setTotalCount(1L);
+		
+		TypedSimpleObject<PageableResultDto<Object>> result = ConversionUtil.toTypedSimpleObject(dto, Representation.REF,
+		    null);
+		Assert.assertEquals(Arrays.asList("results", "links", "totalCount"), new ArrayList<>(result.keySet()));
+		List<?> items = (List<?>) result.get("results");
+		Assert.assertEquals(1, items.size());
+		Assert.assertSame(raw, items.get(0));
+	}
+	
+	@Test
+	public void toTypedSimpleObjectPageable_shouldReturnNullWhenGivenNullDto() {
+		Assert.assertNull(ConversionUtil.toTypedSimpleObject((PageableResultDto<Object>) null, Representation.REF, null));
+	}
 }
