@@ -22,7 +22,9 @@ import org.mockito.Mockito;
 import org.openmrs.GlobalProperty;
 import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
+import org.openmrs.api.db.hibernate.HibernatePersonDAO;
 import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.util.OpenmrsConstants;
 import org.openmrs.web.test.jupiter.BaseModuleWebContextSensitiveTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -30,6 +32,16 @@ import org.springframework.mock.web.MockHttpServletRequest;
  * Tests for the {@link RestUtil} class.
  */
 public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
+
+	@Test
+	public void getPatientSearchMaxResults_shouldMatchCoreConfiguration() {
+		for (String configuredMax : List.of("2", "0", "-1", "invalid")) {
+			Context.getAdministrationService().setGlobalProperty(OpenmrsConstants.GLOBAL_PROPERTY_PERSON_SEARCH_MAX_RESULTS,
+			    configuredMax);
+			Assertions.assertEquals(HibernatePersonDAO.getMaximumSearchResults(), RestUtil.getPatientSearchMaxResults(),
+			    configuredMax);
+		}
+	}
 	
 	/**
 	 * @see RestUtil#ipMatches(String,List)
