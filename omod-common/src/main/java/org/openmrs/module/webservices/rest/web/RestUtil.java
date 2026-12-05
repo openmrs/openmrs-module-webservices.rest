@@ -27,6 +27,7 @@ import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Resource;
 import org.openmrs.module.webservices.rest.web.resource.api.SubResource;
 import org.openmrs.util.OpenmrsClassLoader;
+import org.openmrs.util.OpenmrsConstants;
 import org.openmrs.util.PrivilegeConstants;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -75,6 +76,20 @@ public class RestUtil implements GlobalPropertyListener {
 		}
 		finally {
 			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+		}
+	}
+
+	/**
+	 * Returns the configured maximum page size for patient searches.
+	 */
+	public static int getPatientSearchMaxResults() {
+		int defaultMax = OpenmrsConstants.GLOBAL_PROPERTY_PERSON_SEARCH_MAX_RESULTS_DEFAULT_VALUE;
+		String configuredMax = getGlobalProperty(OpenmrsConstants.GLOBAL_PROPERTY_PERSON_SEARCH_MAX_RESULTS, null);
+		try {
+			return Integer.parseInt(configuredMax);
+		}
+		catch (NumberFormatException e) {
+			return defaultMax;
 		}
 	}
 	

@@ -9,23 +9,32 @@
  */
 package org.openmrs.module.webservices.rest.web.v1_0.resource.openmrs1_9;
 
-import org.openmrs.Patient;
-import org.junit.jupiter.api.Assertions;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
-import org.openmrs.module.webservices.rest.web.RequestContext;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.openmrs.Patient;
 import org.openmrs.api.PatientService;
 import org.openmrs.api.context.Context;
+import org.openmrs.module.webservices.rest.web.RequestContext;
+import org.openmrs.module.webservices.rest.web.RestTestConstants1_11;
 import org.openmrs.module.webservices.rest.web.RestTestConstants1_8;
+import org.openmrs.module.webservices.rest.web.resource.impl.AlreadyPaged;
 import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResourceTest;
+import org.openmrs.util.OpenmrsConstants;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class PatientResource1_9Test extends BaseDelegatingResourceTest<PatientResource1_9, Patient> {
-
+	
 	@Override
 	public Patient newObject() {
 		return Context.getService(PatientService.class).getPatientByUuid(getUuidProperty());
 	}
-
+	
 	@Override
 	public void validateDefaultRepresentation() throws Exception {
 		super.validateDefaultRepresentation();
@@ -33,7 +42,7 @@ public class PatientResource1_9Test extends BaseDelegatingResourceTest<PatientRe
 		assertPropPresent("person");
 		assertPropEquals("voided", getObject().getVoided());
 	}
-
+	
 	@Override
 	public void validateFullRepresentation() throws Exception {
 		super.validateFullRepresentation();
@@ -42,25 +51,55 @@ public class PatientResource1_9Test extends BaseDelegatingResourceTest<PatientRe
 		assertPropEquals("voided", getObject().getVoided());
 		assertPropPresent("auditInfo");
 	}
-
+	
 	@Override
 	public String getDisplayProperty() {
 		return "101-6 - Horatio Test Hornblower";
 	}
-
+	
 	@Override
 	public String getUuidProperty() {
 		return RestTestConstants1_8.PATIENT_UUID;
 	}
+	
+	@Test
+	public void doSearch_shouldReturnSuccessivePagesAtTheConfiguredMaximum() throws Exception {
+		executeDataSet(RestTestConstants1_11.LIVING_PATIENT_SEARCH_DATASET);
+		updateSearchIndex();
+		List<String> expected = Context.getPatientService().getPatients("Moz").stream().map(Patient::getUuid).toList();
+		assertEquals(4, expected.size());
+		Context.getAdministrationService().setGlobalProperty(OpenmrsConstants.GLOBAL_PROPERTY_PERSON_SEARCH_MAX_RESULTS, "2");
+
+		RequestContext context = searchContext();
+		TestablePatientResource resource = new TestablePatientResource();
+		AlreadyPaged<Patient> first = resource.doSearch(context);
+		assertEquals(expected.subList(0, 2), first.getPageOfResults().stream().map(Patient::getUuid).toList());
+		assertTrue(first.hasMoreResults());
+
+		String nextStart = UriComponentsBuilder.fromUriString(context.getNextLink().getUri()).build().getQueryParams()
+		        .getFirst("startIndex");
+		assertEquals("2", nextStart);
+		context.setStartIndex(Integer.parseInt(nextStart));
+		AlreadyPaged<Patient> second = resource.doSearch(context);
+		assertEquals(expected.subList(2, 4), second.getPageOfResults().stream().map(Patient::getUuid).toList());
+		assertFalse(second.hasMoreResults());
+	}
 
 	@Test
-	public void doSearch_shouldCapLimitAndNextPageOffsetToConfiguredMaximum() {
+	public void doSearch_shouldReturnNoMatchesForNonPositiveLimits() {
+		for (String configuredMax : List.of("0", "-1")) {
+			Context.getAdministrationService().setGlobalProperty(OpenmrsConstants.GLOBAL_PROPERTY_PERSON_SEARCH_MAX_RESULTS,
+			    configuredMax);
+			AlreadyPaged<Patient> page = new TestablePatientResource().doSearch(searchContext());
+			assertTrue(page.getPageOfResults().isEmpty());
+			assertFalse(page.hasMoreResults());
+		}
+	}
 
-		Context.getAdministrationService().setGlobalProperty("person.searchMaxResults", "10");
-
+	private RequestContext searchContext() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setRequestURI("/ws/rest/v1/patient");
-		request.setParameter("q", "pagination-test");
+		request.setParameter("q", "Moz");
 		request.setParameter("limit", "40");
 
 		RequestContext context = new RequestContext();
@@ -68,18 +107,14 @@ public class PatientResource1_9Test extends BaseDelegatingResourceTest<PatientRe
 		context.setStartIndex(0);
 		context.setLimit(40);
 
-		new TestablePatientResource().invokeDoSearch(context);
-
-		Assertions.assertEquals(10, context.getLimit());
-
-		Assertions.assertTrue(context.getNextLink().getUri().contains("startIndex=10"));
+		return context;
 	}
 
 	private static class TestablePatientResource extends PatientResource1_9 {
 
-	    public void invokeDoSearch(RequestContext context) {
-	        doSearch(context);
-	    }
+		@Override
+		public AlreadyPaged<Patient> doSearch(RequestContext context) {
+			return super.doSearch(context);
+		}
 	}
-
 }
