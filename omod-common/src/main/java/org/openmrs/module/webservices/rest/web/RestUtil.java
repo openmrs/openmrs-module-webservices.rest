@@ -26,6 +26,9 @@ import org.openmrs.module.webservices.rest.web.api.RestService;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Resource;
 import org.openmrs.module.webservices.rest.web.resource.api.SubResource;
+import org.openmrs.module.webservices.rest.web.response.RestError;
+import org.openmrs.module.webservices.rest.web.response.RestErrorResponse;
+import org.openmrs.module.webservices.rest.web.response.ValidationError;
 import org.openmrs.util.OpenmrsClassLoader;
 import org.openmrs.util.PrivilegeConstants;
 import org.springframework.validation.FieldError;
@@ -51,6 +54,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -58,9 +62,9 @@ import java.util.jar.JarFile;
  * Convenient helper methods for the Rest Web Services module.
  */
 public class RestUtil implements GlobalPropertyListener {
-	
+
 	private static Log log = LogFactory.getLog(RestUtil.class);
-	
+
 	private static boolean contextEnabled = true;
 
 	/**
@@ -77,10 +81,10 @@ public class RestUtil implements GlobalPropertyListener {
 			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
 		}
 	}
-	
+
 	/**
 	 * Looks up the admin defined global property for the system limit
-	 * 
+	 *
 	 * @return Integer limit
 	 * @see RestConstants#MAX_RESULTS_DEFAULT_GLOBAL_PROPERTY_NAME
 	 */
@@ -99,10 +103,10 @@ public class RestUtil implements GlobalPropertyListener {
 			return RestConstants.MAX_RESULTS_DEFAULT;
 		}
 	}
-	
+
 	/**
 	 * Looks up the admin defined global property for the absolute limit to results of REST calls
-	 * 
+	 *
 	 * @return Integer limit
 	 * @see RestConstants#MAX_RESULTS_ABSOLUTE_GLOBAL_PROPERTY_NAME
 	 */
@@ -121,11 +125,11 @@ public class RestUtil implements GlobalPropertyListener {
 			return RestConstants.MAX_RESULTS_ABSOLUTE;
 		}
 	}
-	
+
 	/**
 	 * Tests whether or not a client's IP address is allowed to have access to the REST API (based on a
 	 * admin-settable global property).
-	 * 
+	 *
 	 * @param ip address of the client
 	 * @return <code>true</code> if client should be allowed access
 	 * @see RestConstants#ALLOWED_IPS_GLOBAL_PROPERTY_NAME
@@ -133,10 +137,10 @@ public class RestUtil implements GlobalPropertyListener {
 	public static boolean isIpAllowed(String ip) {
 		return ipMatches(ip, getAllowedIps());
 	}
-	
+
 	/**
 	 * Tests whether or not there is a match between the given IP address and the candidates.
-	 * 
+	 *
 	 * @param ip
 	 * @param candidateIps
 	 * @return <code>true</code> if there is a match <strong>Should</strong> return true if list is
@@ -150,7 +154,7 @@ public class RestUtil implements GlobalPropertyListener {
 		if (candidateIps.isEmpty()) {
 			return true;
 		}
-		
+
 		InetAddress address;
 		try {
 			address = InetAddress.getByName(ip);
@@ -158,11 +162,11 @@ public class RestUtil implements GlobalPropertyListener {
 		catch (UnknownHostException e) {
 			throw new IllegalArgumentException("Invalid IP in the ip parameter" + ip, e);
 		}
-		
+
 		for (String candidateIp : candidateIps) {
 			// split IP and mask
 			String[] candidateIpPattern = candidateIp.split("/");
-			
+
 			InetAddress candidateAddress;
 			try {
 				candidateAddress = InetAddress.getByName(candidateIpPattern[0]);
@@ -170,7 +174,7 @@ public class RestUtil implements GlobalPropertyListener {
 			catch (UnknownHostException e) {
 				throw new IllegalArgumentException("Invalid IP in the candidateIps parameter", e);
 			}
-			
+
 			if (candidateIpPattern.length == 1) { // there's no mask
 				if (address.equals(candidateAddress)) {
 					return true;
@@ -179,13 +183,13 @@ public class RestUtil implements GlobalPropertyListener {
 				if (address.getAddress().length != candidateAddress.getAddress().length) {
 					continue;
 				}
-				
+
 				int bits = Integer.parseInt(candidateIpPattern[1]);
 				if (candidateAddress.getAddress().length < Math.ceil((double) bits / 8)) {
 					throw new IllegalArgumentException(
 					        "Invalid mask " + bits + " for IP " + candidateIp + " in the candidateIps parameter");
 				}
-				
+
 				// compare bytes based on the given mask
 				boolean matched = true;
 				for (int bytes = 0; bits > 0; bytes++, bits -= 8) {
@@ -203,11 +207,11 @@ public class RestUtil implements GlobalPropertyListener {
 					return true;
 				}
 			}
-			
+
 		}
 		return false;
 	}
-	
+
 	/**
 	 * Returns a list of IPs which can access the REST API based on a global property. In case the
 	 * property is empty, returns an empty list.
@@ -215,7 +219,7 @@ public class RestUtil implements GlobalPropertyListener {
 	 * IPs should be separated by a whitespace or a comma. IPs can be declared with bit masks e.g.
 	 * <code>10.0.0.0/30</code> matches <code>10.0.0.0 - 10.0.0.3</code> and <code>10.0.0.0/24</code>
 	 * matches <code>10.0.0.0 - 10.0.0.255</code>.
-	 * 
+	 *
 	 * @see RestConstants#ALLOWED_IPS_GLOBAL_PROPERTY_NAME
 	 * @return the list of IPs
 	 */
@@ -229,7 +233,7 @@ public class RestUtil implements GlobalPropertyListener {
 			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
 		}
 
-		
+
 		if (allowedIpsProperty.isEmpty()) {
 			return Collections.emptyList();
 		} else {
@@ -237,7 +241,7 @@ public class RestUtil implements GlobalPropertyListener {
 			return Arrays.asList(allowedIps);
 		}
 	}
-	
+
 	/*
 	 * TODO - move logic from here to a method to deal with custom
 	 * representations Converts the given <code>openmrsObject</code> into a
@@ -399,7 +403,7 @@ public class RestUtil implements GlobalPropertyListener {
 	 *
 	 * return simpleObject; }
 	 */
-	
+
 	/*
 	 * Used by code commented out above. Ready for possible deletion.
 	 *
@@ -428,12 +432,12 @@ public class RestUtil implements GlobalPropertyListener {
 	 * return null; // throw new NoSuchMethodException("No method on class " + c
 	 * + // " with name " + name + " with param " + param); }
 	 */
-	
+
 	/**
 	 * Determines the request representation, if not provided, uses default. <br/>
 	 * Determines number of results to limit to, if not provided, uses default set by admin. <br/>
 	 * Determines how far into a list to start with given the startIndex param. <br/>
-	 * 
+	 *
 	 * @param request the current http web request
 	 * @param response the current http web response
 	 * @param defaultView the representation to use if none specified
@@ -447,11 +451,11 @@ public class RestUtil implements GlobalPropertyListener {
 	                                               Representation defaultView) {
 		if (defaultView == null)
 			defaultView = Representation.DEFAULT;
-		
+
 		RequestContext ret = new RequestContext();
 		ret.setRequest(request);
 		ret.setResponse(response);
-		
+
 		// get the "v" param for the representations
 		String temp = request.getParameter(RestConstants.REQUEST_PROPERTY_FOR_REPRESENTATION);
 		if ("".equals(temp)) {
@@ -461,7 +465,7 @@ public class RestUtil implements GlobalPropertyListener {
 		} else {
 			ret.setRepresentation(Context.getService(RestService.class).getRepresentation(temp));
 		}
-		
+
 		// get the "t" param for subclass-specific requests
 		temp = request.getParameter(RestConstants.REQUEST_PROPERTY_FOR_TYPE);
 		if ("".equals(temp)) {
@@ -470,29 +474,29 @@ public class RestUtil implements GlobalPropertyListener {
 		} else {
 			ret.setType(temp);
 		}
-		
+
 		// fetch the "limit" param
 		Integer limit = getIntegerParam(request, RestConstants.REQUEST_PROPERTY_FOR_LIMIT);
 		if (limit != null) {
 			ret.setLimit(limit);
 		}
-		
+
 		// fetch the startIndex param
 		Integer startIndex = getIntegerParam(request, RestConstants.REQUEST_PROPERTY_FOR_START_INDEX);
 		if (startIndex != null) {
 			ret.setStartIndex(startIndex);
 		}
-		
+
 		Boolean includeAll = getBooleanParam(request, RestConstants.REQUEST_PROPERTY_FOR_INCLUDE_ALL);
 		if (includeAll != null) {
 			ret.setIncludeAll(includeAll);
 		}
 		return ret;
 	}
-	
+
 	/**
 	 * Determines the request representation with Representation.DEFAULT as the default view.
-	 * 
+	 *
 	 * @param request the current http web request
 	 * @param response the current http web response
 	 * @return a {@link RequestContext} object filled with all the necessary values
@@ -502,17 +506,17 @@ public class RestUtil implements GlobalPropertyListener {
 	public static RequestContext getRequestContext(HttpServletRequest request, HttpServletResponse response) {
 		return getRequestContext(request, response, Representation.DEFAULT);
 	}
-	
+
 	/**
 	 * Convenience method to get the given param out of the given request.
-	 * 
+	 *
 	 * @param request the WebRequest to look in
 	 * @param param the string name to fetch
 	 * @return null if the param doesn't exist or is not a valid integer
 	 */
 	private static Integer getIntegerParam(HttpServletRequest request, String param) {
 		String paramString = request.getParameter(param);
-		
+
 		if (paramString != null) {
 			try {
 				return new Integer(paramString);// return the valid value
@@ -521,13 +525,13 @@ public class RestUtil implements GlobalPropertyListener {
 				log.debug("unable to parse '" + param + "' parameter into a valid integer: " + paramString);
 			}
 		}
-		
+
 		return null;
 	}
-	
+
 	/**
 	 * Convenience method to get the given param out of the given request as a boolean.
-	 * 
+	 *
 	 * @param request the WebRequest to look in
 	 * @param param the string name to fetch
 	 * @return <code>true</code> if the param is equal to 'true', <code>false</code> for any empty
@@ -542,10 +546,10 @@ public class RestUtil implements GlobalPropertyListener {
 			return false;
 		}
 	}
-	
+
 	/**
 	 * Sets the HTTP status on the response according to the exception
-	 * 
+	 *
 	 * @param ex
 	 * @param response
 	 */
@@ -561,11 +565,11 @@ public class RestUtil implements GlobalPropertyListener {
 			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 		}
 	}
-	
+
 	/**
 	 * Sets the HTTP status on the response to no content, and returns an empty value, suitable for
 	 * returning from a @ResponseBody annotated Spring controller method.
-	 * 
+	 *
 	 * @param response
 	 * @return
 	 */
@@ -573,10 +577,10 @@ public class RestUtil implements GlobalPropertyListener {
 		response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 		return "";
 	}
-	
+
 	/**
 	 * Sets the HTTP status for CREATED and (if 'created' has a uri) the Location header attribute
-	 * 
+	 *
 	 * @param response
 	 * @param created
 	 * @return the object passed in
@@ -590,10 +594,10 @@ public class RestUtil implements GlobalPropertyListener {
 		catch (Exception ex) {}
 		return created;
 	}
-	
+
 	/**
 	 * Sets the HTTP status for UPDATED and (if 'updated' has a uri) the Location header attribute
-	 * 
+	 *
 	 * @param response
 	 * @param updated
 	 * @return the object passed in
@@ -607,40 +611,40 @@ public class RestUtil implements GlobalPropertyListener {
 		catch (Exception ex) {}
 		return updated;
 	}
-	
+
 	/**
 	 * Updates the Uri prefix through which clients consuming web services will connect to the web app
-	 * 
+	 *
 	 * @return the webapp's Url prefix
 	 */
 	public static void setUriPrefix() {
 		if (contextEnabled) {
 			RestConstants.URI_PREFIX = getGlobalProperty(RestConstants.URI_PREFIX_GLOBAL_PROPERTY_NAME, null);
 		}
-		
+
 		if (StringUtils.isBlank(RestConstants.URI_PREFIX)) {
 			RestConstants.URI_PREFIX = "";
 		}
-		
+
 		// append the trailing slash in case the user forgot it
 		if (!RestConstants.URI_PREFIX.endsWith("/")) {
 			RestConstants.URI_PREFIX += "/";
 		}
-		
+
 		RestConstants.URI_PREFIX = RestConstants.URI_PREFIX + "ws/rest/";
 	}
-	
+
 	/**
 	 * It allows to disable calls to Context. It should be used in TESTS ONLY.
 	 */
 	public static void disableContext() {
 		contextEnabled = false;
 	}
-	
+
 	/**
 	 * A Set is returned by removing voided data from passed Collection. The Collection passed as
 	 * parameter is not modified
-	 * 
+	 *
 	 * @param input collection of OpenmrsData
 	 * @return non-voided OpenmrsData
 	 */
@@ -653,11 +657,11 @@ public class RestUtil implements GlobalPropertyListener {
 		}
 		return data;
 	}
-	
+
 	/**
 	 * A Set is returned by removing retired data from passed Collection. The Collection passed as
 	 * parameter is not modified
-	 * 
+	 *
 	 * @param input collection of OpenmrsMetadata
 	 * @return non-retired OpenmrsMetaData
 	 */
@@ -670,7 +674,7 @@ public class RestUtil implements GlobalPropertyListener {
 		}
 		return data;
 	}
-	
+
 	/**
 	 * @see org.openmrs.api.GlobalPropertyListener#supportsPropertyName(java.lang.String)
 	 */
@@ -678,7 +682,7 @@ public class RestUtil implements GlobalPropertyListener {
 	public boolean supportsPropertyName(String propertyName) {
 		return propertyName.equals(RestConstants.URI_PREFIX_GLOBAL_PROPERTY_NAME);
 	}
-	
+
 	/**
 	 * @see org.openmrs.api.GlobalPropertyListener#globalPropertyChanged(org.openmrs.GlobalProperty)
 	 */
@@ -686,7 +690,7 @@ public class RestUtil implements GlobalPropertyListener {
 	public void globalPropertyChanged(GlobalProperty newValue) {
 		setUriPrefix();
 	}
-	
+
 	/**
 	 * @see org.openmrs.api.GlobalPropertyListener#globalPropertyDeleted(java.lang.String)
 	 */
@@ -694,11 +698,11 @@ public class RestUtil implements GlobalPropertyListener {
 	public void globalPropertyDeleted(String propertyName) {
 		setUriPrefix();
 	}
-	
+
 	/**
 	 * Inspects the cause chain for the given throwable, looking for an exception of the given class
 	 * (e.g. to find an APIAuthenticationException wrapped in an InvocationTargetException)
-	 * 
+	 *
 	 * @param throwable
 	 * @param causeClassToLookFor
 	 * @return whether any exception in the cause chain of throwable is an instance of
@@ -707,28 +711,28 @@ public class RestUtil implements GlobalPropertyListener {
 	public static boolean hasCause(Throwable throwable, Class<? extends Throwable> causeClassToLookFor) {
 		return ExceptionUtils.indexOfType(throwable, causeClassToLookFor) >= 0;
 	}
-	
+
 	/**
 	 * Gets a list of classes in a given package. Note that interfaces are not returned.
-	 * 
+	 *
 	 * @param pkgname the package name.
 	 * @param suffix the ending text on name. eg "Resource.class"
 	 * @return the list of classes.
 	 */
 	public static ArrayList<Class<?>> getClassesForPackage(String pkgname, String suffix) throws IOException {
 		ArrayList<Class<?>> classes = new ArrayList<Class<?>>();
-		
+
 		//Get a File object for the package
 		File directory = null;
 		String relPath = pkgname.replace('.', '/');
 		Enumeration<URL> resources = OpenmrsClassLoader.getInstance().getResources(relPath);
 		while (resources.hasMoreElements()) {
-			
+
 			URL resource = resources.nextElement();
 			if (resource == null) {
 				throw new RuntimeException("No resource for " + relPath);
 			}
-			
+
 			try {
 				directory = new File(resource.toURI());
 			}
@@ -739,21 +743,21 @@ public class RestUtil implements GlobalPropertyListener {
 				        e);
 			}
 			catch (IllegalArgumentException ex) {}
-			
+
 			//If folder exists, look for all resource class files in it.
 			if (directory != null && directory.exists()) {
-				
+
 				//Get the list of the files contained in the package
 				String[] files = directory.list();
-				
+
 				for (int i = 0; i < files.length; i++) {
-					
+
 					//We are only interested in Resource.class files
 					if (files[i].endsWith(suffix)) {
-						
+
 						//Remove the .class extension
 						String className = pkgname + '.' + files[i].substring(0, files[i].length() - 6);
-						
+
 						try {
 							Class<?> cls = Class.forName(className);
 							if (!cls.isInterface())
@@ -765,26 +769,26 @@ public class RestUtil implements GlobalPropertyListener {
 					}
 				}
 			} else {
-				
+
 				//Directory does not exist, look in jar file.
 				JarFile jarFile = null;
 				try {
 					String fullPath = resource.getFile();
 					String jarPath = fullPath.replaceFirst("[.]jar[!].*", ".jar").replaceFirst("file:", "");
 					jarFile = new JarFile(jarPath);
-					
+
 					Enumeration<JarEntry> entries = jarFile.entries();
 					while (entries.hasMoreElements()) {
 						JarEntry entry = entries.nextElement();
-						
+
 						String entryName = entry.getName();
-						
+
 						if (!entryName.endsWith(suffix))
 							continue;
-						
+
 						if (entryName.startsWith(relPath) && entryName.length() > (relPath.length() + "/".length())) {
 							String className = entryName.replace('/', '.').replace('\\', '.').replace(".class", "");
-							
+
 							try {
 								Class<?> cls = Class.forName(className);
 								if (!cls.isInterface())
@@ -806,127 +810,149 @@ public class RestUtil implements GlobalPropertyListener {
 				}
 			}
 		}
-		
+
 		return classes;
 	}
-	
+
 	/**
-	 * Wraps the exception message as a SimpleObject to be sent to client
-	 * 
-	 * @param ex
-	 * @param reason
-	 * @return
-	 */
-	public static SimpleObject wrapErrorResponse(Exception ex, String reason) {
-		
+     * Wraps exception details in a typed REST error response.
+     *
+     * @param ex the exception
+     * @param reason the reason for the error
+     * @return the REST error response
+    */
+	public static RestErrorResponse wrapErrorResponse(Exception ex, String reason) {
+
 		String message = ex.getMessage();
 		Throwable cause = ex.getCause();
+
 		while (cause != null) {
 			String msg = cause.getMessage();
+
 			if (StringUtils.isNotBlank(msg)) {
 				if (StringUtils.isNotBlank(message)) {
 					message += " => ";
-				}
-				else {
+				} else {
 					message = "";
 				}
+
 				message += msg;
 			}
+
 			cause = cause.getCause();
 		}
-		
-		LinkedHashMap<String, String> map = new LinkedHashMap<>();
+
+		String formattedMessage;
+
 		if (reason != null && !reason.isEmpty()) {
-			map.put("message", reason + " [" + message + "]");
+			formattedMessage = reason + " [" + message + "]";
 		} else {
-			map.put("message", "[" + message + "]");
+			formattedMessage = "[" + message + "]";
 		}
+
+		String code = "";
+		String detail = "";
+
 		StackTraceElement[] stackTraceElements = ex.getStackTrace();
+
 		if (stackTraceElements.length > 0) {
-			StackTraceElement stackTraceElement = ex.getStackTrace()[0];
+			StackTraceElement stackTraceElement = stackTraceElements[0];
+
 			String stackTraceDetailsEnabledGp = null;
+
 			try {
 				Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
-				stackTraceDetailsEnabledGp = getGlobalProperty(RestConstants.ENABLE_STACK_TRACE_DETAILS_GLOBAL_PROPERTY_NAME, "false");
+				stackTraceDetailsEnabledGp = getGlobalProperty(
+				    RestConstants.ENABLE_STACK_TRACE_DETAILS_GLOBAL_PROPERTY_NAME, "false");
 			}
 			finally {
 				Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
 			}
-			map.put("code", stackTraceElement.getClassName() + ":" + stackTraceElement.getLineNumber());
+
+			code = stackTraceElement.getClassName() + ":" + stackTraceElement.getLineNumber();
+
 			if ("true".equalsIgnoreCase(stackTraceDetailsEnabledGp)) {
-				map.put("detail", ExceptionUtils.getStackTrace(ex));
-			} else {
-				map.put("detail", "");
+				detail = ExceptionUtils.getStackTrace(ex);
 			}
-		} else {
-			map.put("code", "");
-			map.put("detail", "");
 		}
-		map.put("rawMessage", ex.getMessage());
-		String translatedMessage = Context.getMessageSourceService().getMessage(ex.getMessage(), null, null, Context.getLocale());
-		map.put("translatedMessage", translatedMessage);
-		
-		return new SimpleObject().add("error", map);
+
+		String rawMessage = ex.getMessage();
+
+		String translatedMessage = Context.getMessageSourceService().getMessage(ex.getMessage(), null, null,
+		    Context.getLocale());
+
+		RestError error = new RestError(formattedMessage, code, detail, rawMessage, translatedMessage);
+
+		return new RestErrorResponse(error);
 	}
-	
-	/**
-	 * Creates a SimpleObject to sent to the client with all validation errors (with message codes
-	 * resolved)
-	 * 
-	 * @param ex
-	 * @return
-	 */
-	public static SimpleObject wrapValidationErrorResponse(ValidationException ex) {
-		
-		MessageSourceService messageSourceService = Context.getMessageSourceService();
-		
-		SimpleObject errors = new SimpleObject();
-		errors.add("message", messageSourceService.getMessage("webservices.rest.error.invalid.submission"));
-		errors.add("code", "webservices.rest.error.invalid.submission");
-		
-		List<SimpleObject> globalErrors = new ArrayList<SimpleObject>();
-		SimpleObject fieldErrors = new SimpleObject();
-		
-		if (ex.getErrors().hasGlobalErrors()) {
-			
-			for (Object errObj : ex.getErrors().getGlobalErrors()) {
-				
-				ObjectError err = (ObjectError) errObj;
-				String message = messageSourceService.getMessage(err.getCode(), err.getArguments(), err.getDefaultMessage(), Context.getLocale());
-				
-				SimpleObject globalError = new SimpleObject();
-				globalError.put("code", err.getCode());
-				globalError.put("message", message);
-				globalErrors.add(globalError);
-			}
-			
-		}
-		
-		if (ex.getErrors().hasFieldErrors()) {
-			
-			for (Object errObj : ex.getErrors().getFieldErrors()) {
-				FieldError err = (FieldError) errObj;
-				String message = messageSourceService.getMessage(err.getCode(), err.getArguments(), err.getDefaultMessage(), Context.getLocale());
-				
-				SimpleObject fieldError = new SimpleObject();
-				fieldError.put("code", err.getCode());
-				fieldError.put("message", message);
-				
-				if (!fieldErrors.containsKey(err.getField())) {
-					fieldErrors.put(err.getField(), new ArrayList<SimpleObject>());
-				}
-				
-				((List<SimpleObject>) fieldErrors.get(err.getField())).add(fieldError);
-			}
-			
-		}
-		
-		errors.put("globalErrors", globalErrors);
-		errors.put("fieldErrors", fieldErrors);
-		
-		return new SimpleObject().add("error", errors);
-	}
-	
+
+    /**
+     * Creates a typed REST error response containing all global and field
+     * validation errors with resolved messages.
+     *
+     * @param ex the validation exception
+     * @return the REST error response
+     */
+    public static RestErrorResponse wrapValidationErrorResponse(ValidationException ex) {
+
+        MessageSourceService messageSourceService = Context.getMessageSourceService();
+
+        String code = "webservices.rest.error.invalid.submission";
+        String message = messageSourceService.getMessage(code);
+
+        List<ValidationError> globalErrors = new ArrayList<>();
+
+        Map<String, List<ValidationError>> fieldErrors = new LinkedHashMap<>();
+
+        if (ex.getErrors() != null) {
+
+            if (ex.getErrors().hasGlobalErrors()) {
+
+                for (Object errObj : ex.getErrors().getGlobalErrors()) {
+
+                    ObjectError err = (ObjectError) errObj;
+
+                    String errorMessage = messageSourceService.getMessage(
+                            err.getCode(), err.getArguments(),
+                            err.getDefaultMessage(), Context.getLocale());
+
+                    globalErrors.add(new ValidationError(
+                            err.getCode(), errorMessage));
+                }
+            }
+
+            if (ex.getErrors().hasFieldErrors()) {
+
+                for (Object errObj : ex.getErrors().getFieldErrors()) {
+
+                    FieldError err = (FieldError) errObj;
+
+                    String errorMessage = messageSourceService.getMessage(
+                            err.getCode(), err.getArguments(),
+                            err.getDefaultMessage(), Context.getLocale());
+
+                    if (!fieldErrors.containsKey(err.getField())) {
+                        fieldErrors.put(err.getField(), new ArrayList<>());
+                    }
+
+                    fieldErrors.get(err.getField()).add(
+                            new ValidationError(err.getCode(), errorMessage));
+                }
+            }
+        }
+
+        RestError error = new RestError(
+                message,
+                code,
+                "",
+                "",
+                message,
+                globalErrors,
+                fieldErrors);
+
+        return new RestErrorResponse(error);
+    }
+
 	/**
 	 * Gets the supported type for the specified resource object
 	 *
