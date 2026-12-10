@@ -25,9 +25,9 @@ import org.junit.Test;
 import org.openmrs.Person;
 import org.openmrs.api.APIAuthenticationException;
 import org.openmrs.api.context.Context;
-import org.openmrs.module.webservices.rest.SimpleObject;
 import org.openmrs.module.webservices.rest.web.response.GenericRestException;
 import org.openmrs.module.webservices.rest.web.response.IllegalPropertyException;
+import org.openmrs.module.webservices.rest.web.response.RestErrorResponse;
 import org.openmrs.api.ValidationException;
 import org.openmrs.web.test.BaseModuleWebContextSensitiveTest;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -36,7 +36,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
 import org.openmrs.module.webservices.rest.web.response.ConversionException;
-import java.util.LinkedHashMap;
 
 public class BaseRestControllerTest extends BaseModuleWebContextSensitiveTest {
 	
@@ -92,12 +91,12 @@ public class BaseRestControllerTest extends BaseModuleWebContextSensitiveTest {
 		Errors ex = new BindException(new Person(), "");
 		ex.reject("error.message");
 		
-		SimpleObject responseSimpleObject = controller.validationExceptionHandler(new ValidationException(ex), request,
+		RestErrorResponse responseSimpleObject = controller.validationExceptionHandler(new ValidationException(ex), request,
 		    response);
 		assertThat(response.getStatus(), is(HttpServletResponse.SC_BAD_REQUEST));
 		
-		SimpleObject errors = (SimpleObject) responseSimpleObject.get("error");
-		Assert.assertEquals("webservices.rest.error.invalid.submission", errors.get("code"));
+		Assert.assertEquals("webservices.rest.error.invalid.submission",
+                responseSimpleObject.getError().getCode());
 	}
 	
 	@Test
@@ -137,10 +136,9 @@ public class BaseRestControllerTest extends BaseModuleWebContextSensitiveTest {
 	public void handleConversionException_shouldLogConversionErrorAsInfo() throws Exception {
 		String message = "conversion error";
 		ConversionException ex = new ConversionException(message);
-		SimpleObject responseSimpleObject = controller.conversionExceptionHandler(ex, request, response);
+		RestErrorResponse responseSimpleObject = controller.conversionExceptionHandler(ex, request, response);
 		assertThat(response.getStatus(), is(HttpServletResponse.SC_BAD_REQUEST));
-		LinkedHashMap errors = (LinkedHashMap) responseSimpleObject.get("error");
-		Assert.assertEquals("[" + message + "]", errors.get("message"));
+		Assert.assertEquals("[" + message + "]", responseSimpleObject.getError().getMessage());
 	}
 	
 	@Test

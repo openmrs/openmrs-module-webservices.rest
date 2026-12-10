@@ -17,7 +17,7 @@ import org.openmrs.api.APIAuthenticationException;
 import org.openmrs.api.APIException;
 import org.openmrs.api.UserService;
 import org.openmrs.api.context.Context;
-import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.web.response.RestErrorResponse;
 import org.openmrs.module.webservices.rest.web.RestConstants;
 import org.openmrs.module.webservices.rest.web.RestUtil;
 import org.openmrs.module.webservices.rest.web.v1_0.controller.BaseRestController;
@@ -38,11 +38,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @Controller
 @RequestMapping(value = "/rest/" + RestConstants.VERSION_1 + "/password")
 public class ChangePasswordController1_8 extends BaseRestController {
-	
+
 	@Qualifier("userService")
 	@Autowired
 	private UserService userService;
-	
+
 	@RequestMapping(method = RequestMethod.POST)
 	@ResponseStatus(HttpStatus.OK)
 	public void changeOwnPassword(@RequestBody Map<String, String> body) {
@@ -63,7 +63,7 @@ public class ChangePasswordController1_8 extends BaseRestController {
 			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
 		}
 	}
-	
+
 	@RequestMapping(value = "/{userUuid}", method = RequestMethod.POST)
 	@ResponseStatus(HttpStatus.OK)
 	public void changeOthersPassword(@PathVariable("userUuid") String userUuid, @RequestBody Map<String, String> body) {
@@ -76,21 +76,21 @@ public class ChangePasswordController1_8 extends BaseRestController {
 		finally {
 			Context.removeProxyPrivilege(PrivilegeConstants.GET_USERS);
 		}
-		
+
 		if (user == null || user.getUserId() == null) {
 			throw new NullPointerException();
 		} else {
 			userService.changePassword(user, newPassword);
 		}
 	}
-	
+
 	// This probably belongs in the base class, but we don't want to test all the behaviors that would change
 	@ExceptionHandler(NullPointerException.class)
 	@ResponseBody
-	public SimpleObject handleNotFound(NullPointerException exception, HttpServletRequest request,
+	public RestErrorResponse handleNotFound(NullPointerException exception, HttpServletRequest request,
 	        HttpServletResponse response) {
 		response.setStatus(HttpServletResponse.SC_NOT_FOUND);
 		return RestUtil.wrapErrorResponse(exception, "User not found");
 	}
-	
+
 }
