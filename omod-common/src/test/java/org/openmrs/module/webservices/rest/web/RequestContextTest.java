@@ -11,12 +11,14 @@ package org.openmrs.module.webservices.rest.web;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import org.openmrs.api.APIException;
 import org.openmrs.web.test.jupiter.BaseModuleWebContextSensitiveTest;
+import org.openmrs.module.webservices.rest.web.response.IllegalRequestException;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 public class RequestContextTest extends BaseModuleWebContextSensitiveTest {
@@ -82,5 +84,30 @@ public class RequestContextTest extends BaseModuleWebContextSensitiveTest {
 		requestContext.setRequest(request);
 		
 		assertThat(requestContext.getParameter("includeAll"), is("true"));
+	}
+
+	@Test
+	public void setStartIndex_shouldNotAcceptANegativeValue() {
+		RequestContext requestContext = new RequestContext();
+		
+		assertThrows(IllegalRequestException.class, () -> requestContext.setStartIndex(-1));
+		assertThrows(IllegalRequestException.class, () -> requestContext.setStartIndex(Integer.MIN_VALUE));
+		assertEquals(0, requestContext.getStartIndex());
+	}
+	
+	@Test
+	public void setStartIndex_shouldAcceptZeroAndPositiveValues() {
+		RequestContext requestContext = new RequestContext();
+		
+		requestContext.setStartIndex(10);
+		assertEquals(10, requestContext.getStartIndex());
+		
+		requestContext.setStartIndex(0);
+		assertEquals(0, requestContext.getStartIndex());
+	}
+	
+	@Test
+	public void getStartIndex_shouldDefaultToZero() {
+		assertEquals(0, new RequestContext().getStartIndex());
 	}
 }
