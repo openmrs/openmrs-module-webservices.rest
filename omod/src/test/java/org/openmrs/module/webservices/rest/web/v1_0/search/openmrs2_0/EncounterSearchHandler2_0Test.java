@@ -214,6 +214,20 @@ public class EncounterSearchHandler2_0Test extends RestControllerTestUtils {
         Assert.assertEquals(0, totalCount);
     }
 
+    @Test
+    public void search_shouldReturnEmptyPageForUnknownPatientWithPositiveStartIndex() throws Exception {
+        MockHttpServletRequest req = request(RequestMethod.GET, getURI());
+        req.addParameter("patient", "non-existent-patient-uuid");
+        req.addParameter("startIndex", "10");
+        req.addParameter("totalCount", String.valueOf(Boolean.TRUE));
+
+        SimpleObject result = deserialize(handle(req));
+        List<Encounter> encounters = result.get("results");
+        Assert.assertEquals(0, encounters.size());
+        int totalCount = result.get("totalCount");
+        Assert.assertEquals(0, totalCount);
+    }
+
     @Test(expected = InvalidSearchException.class)
     public void defaultSearchHandler_shouldThrowInvalidSearchExceptionWhenPatientIsMissing() throws Exception {
         MockHttpServletRequest req = request(RequestMethod.GET, getURI() + "/search/default");

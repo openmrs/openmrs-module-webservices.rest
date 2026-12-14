@@ -187,4 +187,22 @@ public class TypedSearchHandlerTest {
 		assertThat(obj.<List<Object>> get("results"), is(empty()));
 		assertThat(obj.<Long> get("totalCount"), is(0L));
 	}
+	
+	@Test
+	public void search_shouldReturnEmptyPageWhenStartIndexExceedsEmptyResults() throws Exception {
+		TestSearchHandler handler = new TestSearchHandler();
+		handler.resultsToReturn = Collections.emptyList();
+		
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.addParameter("requiredParam", "val1");
+		
+		RequestContext context = mockContext(request);
+		Mockito.when(context.getStartIndex()).thenReturn(10);
+		Mockito.when(context.getParameter("totalCount")).thenReturn("true");
+		
+		PageableResult result = handler.search(context);
+		SimpleObject obj = result.toSimpleObject(null);
+		assertThat(obj.<List<Object>> get("results"), is(empty()));
+		assertThat(obj.<Long> get("totalCount"), is(0L));
+	}
 }
