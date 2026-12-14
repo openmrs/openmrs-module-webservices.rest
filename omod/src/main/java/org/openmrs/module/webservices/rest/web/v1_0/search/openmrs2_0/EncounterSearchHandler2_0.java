@@ -94,7 +94,13 @@ public class EncounterSearchHandler2_0 extends TypedSearchHandler<Encounter, Enc
 			if (visitUuids != null && visitUuids.length > 0) {
 				List<Visit> visits = new ArrayList<>();
 				for (String visitUuid : visitUuids) {
-					visits.add(Context.getVisitService().getVisitByUuid(visitUuid));
+					Visit visit = Context.getVisitService().getVisitByUuid(visitUuid);
+					if (visit != null) {
+						visits.add(visit);
+					}
+				}
+				if (visits.isEmpty()) {
+					return Collections.emptyList();
 				}
 				encounterSearchCriteriaBuilder.setVisits(visits);
 			}

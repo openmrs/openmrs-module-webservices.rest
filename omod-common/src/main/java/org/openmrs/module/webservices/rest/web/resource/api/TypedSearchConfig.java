@@ -25,66 +25,55 @@ import java.util.List;
  */
 public class TypedSearchConfig<R, P> extends SearchConfig {
 
-  private Class<R> resourceClass;
-  private Class<P> paramsClass;
+	private final Class<P> paramsClass;
 
-  public TypedSearchConfig(String id, Class<R> resourceClass, Class<P> paramsClass, String description) {
-    super(
-      id, 
-      getSupportedClass(resourceClass), 
-      getSupportedOpenmrsVersion(resourceClass),
-      toSearchQuery(paramsClass, description));
+	public TypedSearchConfig(String id, Class<R> resourceClass, Class<P> paramsClass, String description) {
+		super(
+			id,
+			getSupportedClass(resourceClass),
+			getSupportedOpenmrsVersion(resourceClass),
+			toSearchQuery(paramsClass, description));
 
-    this.resourceClass = resourceClass;
-    this.paramsClass = paramsClass;
-  }
-
-  private static String getSupportedClass(Class<?> delegateClass) {
-    return delegateClass.getAnnotation(Resource.class).name();
-  }
-
-  private static List<String> getSupportedOpenmrsVersion(Class<?> delegateClass) {
-    return Arrays.asList(delegateClass.getAnnotation(Resource.class).supportedOpenmrsVersions());
-  }
-
-  private static SearchQuery toSearchQuery(Class<?> paramsType, String description) {
-    List<String> requiredParams = new ArrayList<>();
-    List<String> optionalParams = new ArrayList<>();
-    for(Field f : paramsType.getDeclaredFields()) {
-      // Skip fields that aren't real declared parameters, e.g. the coverage-tracking field
-      // injected by JaCoCo's instrumentation agent (which runs as part of the Maven build) -
-      // such fields are synthetic and/or static, unlike any real per-request search parameter.
-      if (f.isSynthetic() || Modifier.isStatic(f.getModifiers())) {
-        continue;
-      }
-      boolean isOptional = f.getAnnotation(OptionalParameter.class) != null;
-      if(isOptional) {
-        optionalParams.add(f.getName());
-      } else {
-        requiredParams.add(f.getName());
-      }
-    }
-
-    return new SearchQuery.Builder(description)
-      .withRequiredParameters(requiredParams.toArray(new String[requiredParams.size()]))
-      .withOptionalParameters(optionalParams.toArray(new String[optionalParams.size()]))
-      .build();
-  }
-
-  /**
-	 * Get this {@code searchQueries}.
-	 * 
-	 * @return this search queries
-	 */
-	public SearchQuery getSearchQuery() {
-		return getSearchQueries().iterator().next();
+		this.paramsClass = paramsClass;
 	}
 
-  public Class<R> getResourceClass() {
-    return resourceClass;
-  }
+	private static String getSupportedClass(Class<?> delegateClass) {
+		return delegateClass.getAnnotation(Resource.class).name();
+	}
 
-  public Class<P> getParamsClass() {
-    return paramsClass;
-  }
+	private static List<String> getSupportedOpenmrsVersion(Class<?> delegateClass) {
+		return Arrays.asList(delegateClass.getAnnotation(Resource.class).supportedOpenmrsVersions());
+	}
+
+	static boolean isParameterField(Field field) {
+		// Skip fields that aren't real declared parameters, e.g. the coverage-tracking field
+		// injected by JaCoCo's instrumentation agent (which runs as part of the Maven build) -
+		// such fields are synthetic and/or static, unlike any real per-request search parameter.
+		return !field.isSynthetic() && !Modifier.isStatic(field.getModifiers());
+	}
+
+	private static SearchQuery toSearchQuery(Class<?> paramsType, String description) {
+		List<String> requiredParams = new ArrayList<>();
+		List<String> optionalParams = new ArrayList<>();
+		for (Field f : paramsType.getDeclaredFields()) {
+			if (!isParameterField(f)) {
+				continue;
+			}
+			boolean isOptional = f.getAnnotation(OptionalParameter.class) != null;
+			if (isOptional) {
+				optionalParams.add(f.getName());
+			} else {
+				requiredParams.add(f.getName());
+			}
+		}
+
+		return new SearchQuery.Builder(description)
+			.withRequiredParameters(requiredParams.toArray(new String[0]))
+			.withOptionalParameters(optionalParams.toArray(new String[0]))
+			.build();
+	}
+
+	public Class<P> getParamsClass() {
+		return paramsClass;
+	}
 }

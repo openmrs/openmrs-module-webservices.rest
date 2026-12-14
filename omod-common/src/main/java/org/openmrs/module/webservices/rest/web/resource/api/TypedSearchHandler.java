@@ -23,7 +23,6 @@ import javax.servlet.http.HttpServletRequest;
 
 import org.openmrs.module.webservices.rest.web.RequestContext;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingCrudResource;
-import org.openmrs.module.webservices.rest.web.resource.impl.EmptySearchResult;
 import org.openmrs.module.webservices.rest.web.resource.impl.NeedsPaging;
 import org.openmrs.module.webservices.rest.web.response.IllegalRequestException;
 import org.openmrs.module.webservices.rest.web.response.InvalidSearchException;
@@ -43,11 +42,14 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
  */
 public abstract class TypedSearchHandler<D, R extends DelegatingCrudResource<D>, P> implements SearchHandler {
 
-	private TypedSearchConfig<R, P> searchConfig;
+	private static final ObjectMapper OBJECT_MAPPER = createObjectMapper();
+
+	private final TypedSearchConfig<R, P> searchConfig;
 
 	protected TypedSearchHandler(TypedSearchConfig<R, P> searchConfig) {
 		this.searchConfig = searchConfig;
 	}
+
 	/**
 	 * @return the search configuration
 	 */
@@ -60,16 +62,16 @@ public abstract class TypedSearchHandler<D, R extends DelegatingCrudResource<D>,
 	public final PageableResult search(RequestContext context) throws ResponseException {
 		Class<P> paramsClass = searchConfig.getParamsClass();
 		HttpServletRequest request = context.getRequest();
-		ObjectMapper objectMapper = createObjectMapper();
 
 		// read from query params
+		P params;
 		try {
-			P params = objectMapper.convertValue(request.getParameterMap(), paramsClass);
-			assertRequiredParamsPresent(params);
-			return page(search(params), context);
-		} catch(IllegalArgumentException e) {
+			params = OBJECT_MAPPER.convertValue(request.getParameterMap(), paramsClass);
+		} catch (IllegalArgumentException e) {
 			throw new IllegalRequestException("Unable to read search request parameters", e);
 		}
+		assertRequiredParamsPresent(params);
+		return new NeedsPaging<D>(search(params), context);
 	}
 
 	/**
@@ -77,7 +79,7 @@ public abstract class TypedSearchHandler<D, R extends DelegatingCrudResource<D>,
 	 * handles array-to-string coercion (for query parameter maps where values
 	 * are String arrays).
 	 */
-	private ObjectMapper createObjectMapper() {
+	private static ObjectMapper createObjectMapper() {
 		ObjectMapper objectMapper = new ObjectMapper();
 		// Ignore query parameters that aren't fields on the params class - notably the framework's
 		// special request parameters (limit, startIndex, v, s, ...) which ride along on every request
@@ -103,25 +105,20 @@ public abstract class TypedSearchHandler<D, R extends DelegatingCrudResource<D>,
 	private void assertRequiredParamsPresent(P params) throws ResponseException {
 		try {
 			Class<P> paramsClass = searchConfig.getParamsClass();
-			for(Field f : paramsClass.getDeclaredFields()) {
+			for (Field f : paramsClass.getDeclaredFields()) {
+				if (!TypedSearchConfig.isParameterField(f)) {
+					continue;
+				}
 				boolean isOptional = f.getAnnotation(OptionalParameter.class) != null;
-				if(!isOptional) {
+				if (!isOptional) {
 					f.setAccessible(true);
-					if(f.get(params) == null) {
+					if (f.get(params) == null) {
 						throw new InvalidSearchException("Missing required search parameter: " + f.getName());
 					}
 				}
 			}
 		} catch (IllegalArgumentException | IllegalAccessException e) {
 			throw new IllegalRequestException("Failed to perform reflection to check required parameters", e);
-		}
-	}
-
-	private PageableResult page(List<D> results, RequestContext context) {
-		if(results.isEmpty()) {
-			return new EmptySearchResult();
-		} else {
-			return new NeedsPaging<D>(results, context);
 		}
 	}
 
