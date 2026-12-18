@@ -60,6 +60,7 @@ public class ModuleActionResource1_8 extends BaseDelegatingResource<ModuleAction
 	 */
 	@Override
 	public Object create(SimpleObject post, RequestContext context) throws ResponseException {
+		moduleFactoryWrapper.checkWebAdminEnabled();
 		moduleFactoryWrapper.checkPrivilege();
 		
 		ModuleAction action = newDelegate();
