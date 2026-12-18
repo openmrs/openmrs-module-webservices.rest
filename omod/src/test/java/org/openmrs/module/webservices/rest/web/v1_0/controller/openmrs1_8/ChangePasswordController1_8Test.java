@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.Test;
+import org.openmrs.Privilege;
+import org.openmrs.Role;
 import org.openmrs.User;
 import org.openmrs.api.APIAuthenticationException;
 import org.openmrs.api.UserService;
@@ -32,6 +34,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 public class ChangePasswordController1_8Test extends RestControllerTestUtils {
 	
 	private static final String PASSWORD_URI = "password";
+	
+	/** A non-superuser other than butch (bruno, from the standard test dataset) */
+	private static final String OTHER_USER_UUID = "c1d8f5c2-e131-11de-babe-001e378eb67e";
 	
 	@Autowired
 	@Qualifier("userService")
@@ -105,23 +110,11 @@ public class ChangePasswordController1_8Test extends RestControllerTestUtils {
 	
 	@Test
 	public void testUserChangeOtherUsersPassword() throws Exception {
-		Context.checkCoreDataset();
-		setUpUser("daemon");
+		grantPrivileges("butch", PrivilegeConstants.EDIT_USER_PASSWORDS);
+		setUpUser("butch");
 		
-		String newPassword = "newTest9453!#$";
-		
-		// Role privileges resolve from the database by name, so stubbing them on an in-memory role no
-		// longer grants them; hold the privileges as proxies so the changePassword gate passes.
-		MockHttpServletResponse response;
-		try {
-			Context.addProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
-			Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
-			response = handle(newPostRequest(PASSWORD_URI + "/" + RestTestConstants1_8.USER_UUID,
-			    "{\"newPassword\":\"" + newPassword + "\"}"));
-		} finally {
-			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
-			Context.removeProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
-		}
+		MockHttpServletResponse response = handle(newPostRequest(PASSWORD_URI + "/" + OTHER_USER_UUID,
+		    "{\"newPassword\":\"newTest9453!#$\"}"));
 		
 		assertEquals(200, response.getStatus());
 	}
@@ -142,7 +135,8 @@ public class ChangePasswordController1_8Test extends RestControllerTestUtils {
 	
 	@Test
 	public void testThrowExceptionIfUserIsNotAvailable() throws Exception {
-		setUpUser("daemon");
+		grantPrivileges("butch", PrivilegeConstants.EDIT_USER_PASSWORDS);
+		setUpUser("butch");
 		
 		String newPassword = "newPassword9";
 		
@@ -150,6 +144,72 @@ public class ChangePasswordController1_8Test extends RestControllerTestUtils {
 		
 			handle(newPostRequest(PASSWORD_URI + "/" + "someRandomUserUuid", "{\"newPassword\":\"" + newPassword + "\"}"));
 		});
+	}
+	
+	@Test
+	public void changeOthersPassword_shouldRejectAnonymousCallerHoldingProxiedPrivileges() throws Exception {
+		Context.logout();
+		
+		// stands in for a concurrent password reset request on the same HTTP session
+		Context.addProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
+		Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+		try {
+			assertThrows(APIAuthenticationException.class, () -> handle(newPostRequest(PASSWORD_URI + "/"
+			        + OTHER_USER_UUID, "{\"newPassword\":\"Hijacked12345\"}")));
+		}
+		finally {
+			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+			Context.removeProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
+		}
+	}
+	
+	@Test
+	public void changeOthersPassword_shouldRejectAuthenticatedCallerHoldingOnlyProxiedPrivileges() throws Exception {
+		setUpUser("butch");
+		
+		Context.addProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
+		Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+		try {
+			assertThrows(APIAuthenticationException.class, () -> handle(newPostRequest(PASSWORD_URI + "/"
+			        + OTHER_USER_UUID, "{\"newPassword\":\"Hijacked12345\"}")));
+		}
+		finally {
+			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+			Context.removeProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
+		}
+	}
+	
+	@Test
+	public void changeOthersPassword_shouldNotLetNonSuperuserChangeSuperuserPassword() throws Exception {
+		String adminUuid = service.getUserByUsername("admin").getUuid();
+		grantPrivileges("butch", PrivilegeConstants.EDIT_USER_PASSWORDS);
+		setUpUser("butch");
+		
+		assertThrows(Exception.class, () -> handle(newPostRequest(PASSWORD_URI + "/" + adminUuid,
+		    "{\"newPassword\":\"Hijacked12345\"}")));
+		
+		Context.logout();
+		Context.authenticate("admin", "test");
+	}
+	
+	/**
+	 * Gives the user a new role holding the given privileges, so they hold them through their roles
+	 * rather than as proxies
+	 */
+	private void grantPrivileges(String username, String... privilegeNames) {
+		Role role = new Role("Test role for " + username, "Test role");
+		for (String privilegeName : privilegeNames) {
+			Privilege privilege = service.getPrivilege(privilegeName);
+			if (privilege == null) {
+				privilege = service.savePrivilege(new Privilege(privilegeName, privilegeName));
+			}
+			role.addPrivilege(privilege);
+		}
+		service.saveRole(role);
+		
+		User user = service.getUserByUsername(username);
+		user.addRole(role);
+		service.saveUser(user);
 	}
 	
 	private User setUpUser(String userName) {

@@ -13,21 +13,32 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openmrs.User;
 import org.openmrs.api.UserService;
 import org.openmrs.api.context.Context;
+import org.openmrs.api.context.UserContext;
 import org.openmrs.api.context.UsernamePasswordCredentials;
 import org.openmrs.api.db.LoginCredential;
 import org.openmrs.api.db.UserDAO;
 import org.openmrs.module.webservices.rest.web.v1_0.controller.RestControllerTestUtils;
 import org.openmrs.notification.MessageException;
 import org.openmrs.util.OpenmrsConstants;
+import org.openmrs.util.PrivilegeConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
 public class PasswordResetController2_2Test extends RestControllerTestUtils {
 	
@@ -39,6 +50,9 @@ public class PasswordResetController2_2Test extends RestControllerTestUtils {
 	
 	@Autowired
 	private UserDAO dao;
+	
+	@Autowired
+	private PasswordResetController2_2 controller;
 	
 	@BeforeEach
 	public void before() {
@@ -111,6 +125,74 @@ public class PasswordResetController2_2Test extends RestControllerTestUtils {
 			handle(newPostRequest(RESET_PASSWORD_URI, "{\"usernameOrEmail\":\"" + user.getEmail() + "\"}"));
 			assertNotNull(dao.getLoginCredential(user).getActivationKey());
 		});
+	}
+	
+	@Test
+	public void requestPasswordReset_shouldNotGrantPrivilegesToTheCallersUserContext() throws Exception {
+		User user = userService.getUserByUuid("c98a1558-e131-11de-babe-001e378eb67e");
+		Context.logout();
+		UserContext callersContext = Context.getUserContext();
+		
+		// records, while the reset issues the key, whether the caller's context holds the privilege
+		List<Boolean> callerHeldPrivilege = new ArrayList<>();
+		UserService recordingService = (UserService) Proxy.newProxyInstance(UserService.class.getClassLoader(),
+		    new Class<?>[] { UserService.class }, (proxy, method, args) -> {
+			    if (method.getName().equals("setUserActivationKey")) {
+				    callerHeldPrivilege.add(callersContext.hasPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS));
+			    }
+			    try {
+				    return method.invoke(userService, args);
+			    }
+			    catch (InvocationTargetException e) {
+				    throw e.getCause();
+			    }
+		    });
+		ReflectionTestUtils.setField(controller, "userService", recordingService);
+		try {
+			assertThrows(MessageException.class,
+			    () -> handle(newPostRequest(RESET_PASSWORD_URI, "{\"usernameOrEmail\":\"" + user.getUsername() + "\"}")));
+		}
+		finally {
+			ReflectionTestUtils.setField(controller, "userService", userService);
+		}
+		
+		assertEquals(1, callerHeldPrivilege.size());
+		assertFalse(callerHeldPrivilege.get(0));
+		assertTrue(Context.getUserContext() == callersContext);
+	}
+	
+	@Test
+	public void requestPasswordReset_shouldEmailUsersWithoutADefaultLocaleInTheCallersLocale() throws Exception {
+		User user = userService.getUserByUuid("c98a1558-e131-11de-babe-001e378eb67e");
+		// with no default locale of its own, the email is written in the context's locale
+		assertNull(user.getUserProperty(OpenmrsConstants.USER_PROPERTY_DEFAULT_LOCALE, null));
+		Context.logout();
+		Context.setLocale(Locale.FRENCH);
+		
+		List<Locale> emailLocales = new ArrayList<>();
+		UserService recordingService = (UserService) Proxy.newProxyInstance(UserService.class.getClassLoader(),
+		    new Class<?>[] { UserService.class }, (proxy, method, args) -> {
+			    if (method.getName().equals("setUserActivationKey")) {
+				    emailLocales.add(Context.getLocale());
+			    }
+			    try {
+				    return method.invoke(userService, args);
+			    }
+			    catch (InvocationTargetException e) {
+				    throw e.getCause();
+			    }
+		    });
+		ReflectionTestUtils.setField(controller, "userService", recordingService);
+		try {
+			assertThrows(MessageException.class,
+			    () -> handle(newPostRequest(RESET_PASSWORD_URI, "{\"usernameOrEmail\":\"" + user.getUsername() + "\"}")));
+		}
+		finally {
+			ReflectionTestUtils.setField(controller, "userService", userService);
+		}
+		
+		assertEquals(1, emailLocales.size());
+		assertEquals(Locale.FRENCH, emailLocales.get(0));
 	}
 	
 	@Test

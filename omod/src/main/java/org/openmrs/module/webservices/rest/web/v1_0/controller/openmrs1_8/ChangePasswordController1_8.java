@@ -68,6 +68,14 @@ public class ChangePasswordController1_8 extends BaseRestController {
 	@ResponseStatus(HttpStatus.OK)
 	public void changeOthersPassword(@PathVariable("userUuid") String userUuid, @RequestBody Map<String, String> body) {
 		String newPassword = body.get("newPassword");
+		// Proxy privileges are excluded because any concurrent request on the same HTTP session can add them
+		if (!Context.isAuthenticated()) {
+			throw new APIAuthenticationException("Must be authenticated to change another user's password");
+		}
+		if (!Context.hasPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS, false)) {
+			throw new APIAuthenticationException("Privilege required: " + PrivilegeConstants.EDIT_USER_PASSWORDS);
+		}
+		
 		Context.addProxyPrivilege(PrivilegeConstants.GET_USERS);
 		User user;
 		try {
