@@ -9,7 +9,9 @@
  */
 package org.openmrs.module.webservices.rest.web.v1_0.controller.openmrs2_0;
 
+import java.sql.Statement;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.openmrs.User;
+import org.openmrs.api.APIAuthenticationException;
 import org.openmrs.api.UserService;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.context.UserContext;
@@ -29,11 +32,16 @@ import org.openmrs.module.webservices.rest.web.RestConstants;
 import org.openmrs.module.webservices.rest.web.RestTestConstants1_8;
 import org.openmrs.module.webservices.rest.web.v1_0.controller.MainResourceControllerTest;
 import org.openmrs.module.webservices.rest.web.v1_0.wrapper.openmrs1_8.UserAndPassword1_8;
+import org.openmrs.util.PrivilegeConstants;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.request.WebRequest;
 
 public class UserController2_0Test extends MainResourceControllerTest {
+	
+	private static final String USER_WITHOUT_PRIVILEGES_UUID = "06d05314-e132-11de-babe-001e37123456";
+	
+	private static final String LOCATION_UUID = "8d6c993e-c2cc-11de-8d13-0010c6dffd0f";
 	
 	private UserService service;
 	
@@ -204,6 +212,181 @@ public class UserController2_0Test extends MainResourceControllerTest {
 		Mockito.verify(spyUserContext, Mockito.times(1)).refreshAuthenticatedUser();
 	}
 
+	@Test
+	public void updateUser_shouldLetAUserWithoutEditUsersSaveTheirOwnUserProperties() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		Assertions.assertFalse(Context.hasPrivilege(PrivilegeConstants.EDIT_USERS));
+		
+		String json = "{\"userProperties\":{\"defaultLocale\":\"fr\",\"defaultLocation\":\"8d6c993e-c2cc-11de-8d13-0010c6dffd0f\"}}";
+		MockHttpServletRequest req = request(RequestMethod.POST, getURI() + "/" + USER_WITHOUT_PRIVILEGES_UUID);
+		req.setContent(json.getBytes());
+		SimpleObject result = deserialize(handle(req));
+		
+		Assertions.assertEquals(USER_WITHOUT_PRIVILEGES_UUID, PropertyUtils.getProperty(result, "uuid"));
+		User user = Context.getAuthenticatedUser();
+		Assertions.assertEquals("fr", user.getUserProperty("defaultLocale"));
+		Assertions.assertEquals("8d6c993e-c2cc-11de-8d13-0010c6dffd0f", user.getUserProperty("defaultLocation"));
+	}
+	
+	@Test
+	public void updateUser_shouldKeepTheOwnUserPropertiesThatAUserWithoutEditUsersDoesNotPost() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		Context.getUserService().saveUserProperty("defaultLocation", LOCATION_UUID);
+		Context.getUserService().saveUserProperty("defaultLocale", "fr");
+		
+		// what the patient search sends when it could not read the user first
+		postOwnUserProperties("{\"patientsVisited\":\"da7f524f-27ce-4bb2-86d6-6d1d05312bd5\"}");
+		
+		User user = Context.getAuthenticatedUser();
+		Assertions.assertEquals("da7f524f-27ce-4bb2-86d6-6d1d05312bd5", user.getUserProperty("patientsVisited"));
+		Assertions.assertEquals("fr", user.getUserProperty("defaultLocale"));
+		Assertions.assertEquals(LOCATION_UUID, user.getUserProperty("defaultLocation"));
+	}
+	
+	@Test
+	public void updateUser_shouldRemoveAnOwnUserPropertyPostedEmptyOrNullByAUserWithoutEditUsers() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		Context.getUserService().saveUserProperty("defaultLocation", LOCATION_UUID);
+		Context.getUserService().saveUserProperty("patientsVisited", "da7f524f-27ce-4bb2-86d6-6d1d05312bd5");
+		Context.getUserService().saveUserProperty("defaultLocale", "fr");
+		
+		postOwnUserProperties("{\"defaultLocation\":\"\",\"patientsVisited\":null}");
+		
+		Map<String, String> stored = Context.getAuthenticatedUser().getUserProperties();
+		Assertions.assertFalse(stored.containsKey("defaultLocation"));
+		Assertions.assertFalse(stored.containsKey("patientsVisited"));
+		Assertions.assertEquals("fr", stored.get("defaultLocale"));
+	}
+	
+	@Test
+	public void updateUser_shouldOnlyApplyPreferencesToTheOwnUserPropertiesOfAUserWithoutEditUsers() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		Context.getUserService().saveUserProperty("lastLoginTimestamp", "1762387200000");
+		Context.getUserService().saveUserProperty("forcePassword", "true");
+		Context.getUserService().saveUserProperty("authentication.secondaryType", "totp");
+		Context.getUserService().saveUserProperty("locationUuid", LOCATION_UUID);
+		
+		// changes two of them, adds one, and leaves the other two out
+		postOwnUserProperties("{\"defaultLocale\":\"fr\",\"lastLoginTimestamp\":\"4102444800000\","
+		        + "\"forcePassword\":\"false\",\"loginAttempts\":\"0\"}");
+		
+		Map<String, String> stored = Context.getAuthenticatedUser().getUserProperties();
+		Assertions.assertEquals("fr", stored.get("defaultLocale"));
+		Assertions.assertEquals("1762387200000", stored.get("lastLoginTimestamp"));
+		Assertions.assertEquals("true", stored.get("forcePassword"));
+		Assertions.assertEquals("totp", stored.get("authentication.secondaryType"));
+		Assertions.assertEquals(LOCATION_UUID, stored.get("locationUuid"));
+		Assertions.assertFalse(stored.containsKey("loginAttempts"));
+	}
+	
+	@Test
+	public void updateUser_shouldKeepEveryOtherOwnUserPropertyWhenAUserWithoutEditUsersPostsNone() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		Context.getUserService().saveUserProperty("authentication.secondaryType", "totp");
+		Context.getUserService().saveUserProperty("defaultLocale", "fr");
+		
+		postOwnUserProperties("{}");
+		
+		Map<String, String> stored = Context.getAuthenticatedUser().getUserProperties();
+		Assertions.assertEquals("totp", stored.get("authentication.secondaryType"));
+		Assertions.assertEquals("fr", stored.get("defaultLocale"));
+	}
+	
+	@Test
+	public void updateUser_shouldNotUndoChangesMadeToTheUserSinceTheyLoggedIn() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		// the authenticated user is now only the copy that was loaded at login, as in a later request
+		Context.flushSession();
+		Context.clearSession();
+		// an administrator renames and retires the user, and another login of theirs is recorded
+		executeUpdate("update users set username = 'renamed_user', retired = true, retired_by = 1,"
+		        + " date_retired = '2026-11-06 00:00:00', retire_reason = 'left' where user_id = 601");
+		executeUpdate("delete from user_property where user_id = 601 and property = 'lastLoginTimestamp'");
+		executeUpdate("insert into user_property (user_id, property, property_value)"
+		        + " values (601, 'lastLoginTimestamp', '1762387200000')");
+		
+		postOwnUserProperties("{\"defaultLocale\":\"fr\"}");
+		
+		Context.flushSession();
+		Context.clearSession();
+		Context.logout();
+		authenticate();
+		User stored = service.getUserByUuid(USER_WITHOUT_PRIVILEGES_UUID);
+		Assertions.assertEquals("fr", stored.getUserProperty("defaultLocale"));
+		Assertions.assertEquals("renamed_user", stored.getUsername());
+		Assertions.assertTrue(stored.getRetired());
+		Assertions.assertEquals("1762387200000", stored.getUserProperty("lastLoginTimestamp"));
+	}
+	
+	@Test
+	public void updateUser_shouldRequireEditUsersToChangeAnotherFieldOfTheirOwnUser() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		
+		String json = "{\"userProperties\":{\"defaultLocale\":\"fr\"},\"username\":\"renamed\"}";
+		MockHttpServletRequest req = request(RequestMethod.POST, getURI() + "/" + USER_WITHOUT_PRIVILEGES_UUID);
+		req.setContent(json.getBytes());
+		
+		assertEditUsersRequired(req);
+	}
+	
+	@Test
+	public void updateUser_shouldRequireEditUsersToChangeTheUserPropertiesOfAnotherUser() throws Exception {
+		authenticateAsUserWithoutPrivileges();
+		
+		String json = "{\"userProperties\":{\"defaultLocale\":\"fr\"}}";
+		MockHttpServletRequest req = request(RequestMethod.POST, getURI() + "/" + getUuid());
+		req.setContent(json.getBytes());
+		
+		assertEditUsersRequired(req);
+	}
+	
+	@Test
+	public void updateUser_shouldLetAUserWithEditUsersChangeTheUserPropertiesOfAnotherUser() throws Exception {
+		Assertions.assertTrue(Context.hasPrivilege(PrivilegeConstants.EDIT_USERS));
+		
+		String json = "{\"userProperties\":{\"defaultLocale\":\"fr\"}}";
+		MockHttpServletRequest req = request(RequestMethod.POST, getURI() + "/" + getUuid());
+		req.setContent(json.getBytes());
+		handle(req);
+		
+		Assertions.assertEquals("fr", service.getUserByUuid(getUuid()).getUserProperty("defaultLocale"));
+	}
+	
+	private void postOwnUserProperties(String userProperties) throws Exception {
+		MockHttpServletRequest req = request(RequestMethod.POST, getURI() + "/" + USER_WITHOUT_PRIVILEGES_UUID);
+		req.setContent(("{\"userProperties\":" + userProperties + "}").getBytes());
+		handle(req);
+	}
+	
+	private void executeUpdate(String sql) throws Exception {
+		try (Statement statement = getConnection().createStatement()) {
+			statement.executeUpdate(sql);
+		}
+	}
+	
+	/**
+	 * Signs in as a user who holds no role, so neither Get Users nor Edit Users.
+	 */
+	private void authenticateAsUserWithoutPrivileges() throws Exception {
+		executeDataSet("sessionControllerTestDataset.xml");
+		Context.logout();
+		Context.authenticate("test_user", "test");
+	}
+	
+	/**
+	 * Get Users is added as a proxy privilege, like a role that can look users up but not edit them,
+	 * so that the update is refused for lack of Edit Users.
+	 */
+	private void assertEditUsersRequired(MockHttpServletRequest req) {
+		try {
+			Context.addProxyPrivilege(PrivilegeConstants.GET_USERS);
+			Assertions.assertThrows(APIAuthenticationException.class, () -> handle(req));
+		}
+		finally {
+			Context.removeProxyPrivilege(PrivilegeConstants.GET_USERS);
+		}
+	}
+	
 	/**
 	 * @see UserController#retireUser(User,String,WebRequest)
 	 * @throws Exception
