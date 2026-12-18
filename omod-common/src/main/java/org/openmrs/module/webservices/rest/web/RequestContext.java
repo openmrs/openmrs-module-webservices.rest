@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.openmrs.api.APIException;
 import org.openmrs.module.webservices.rest.web.representation.DefaultRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
+import org.openmrs.module.webservices.rest.web.response.IllegalRequestException;
 
 /**
  * Holds information related to a REST web service request
@@ -157,8 +158,13 @@ public class RequestContext {
 	
 	/**
 	 * @param startIndex the startIndex to set
+	 * @throws IllegalRequestException if startIndex is negative, which results in a 400 response
+	 * <strong>Should</strong> not accept a negative value
 	 */
 	public void setStartIndex(Integer startIndex) {
+		if (startIndex != null && startIndex < 0) {
+			throw new IllegalRequestException("startIndex must not be negative, but was " + startIndex);
+		}
 		this.startIndex = startIndex;
 	}
 	
