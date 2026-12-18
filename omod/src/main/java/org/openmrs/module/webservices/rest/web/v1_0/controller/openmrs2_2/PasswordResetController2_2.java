@@ -16,6 +16,7 @@ import org.openmrs.api.InvalidActivationKeyException;
 import org.openmrs.api.UserService;
 import org.openmrs.api.ValidationException;
 import org.openmrs.api.context.Context;
+import org.openmrs.api.context.UserContext;
 import org.openmrs.module.webservices.rest.web.RestConstants;
 import org.openmrs.module.webservices.rest.web.v1_0.controller.BaseRestController;
 import org.openmrs.notification.MessageException;
@@ -42,6 +43,13 @@ public class PasswordResetController2_2 extends BaseRestController {
 	@ResponseStatus(HttpStatus.OK)
 	public void requestPasswordReset(@RequestBody Map<String, String> body) throws MessageException {
 		String usernameOrEmail = body.get("usernameOrEmail");
+		// Proxy privileges live on the UserContext, which every concurrent request on the caller's HTTP
+		// session shares. Holding them on a private, anonymous context keeps them away from those requests.
+		UserContext callersContext = Context.getUserContext();
+		UserContext resetContext = new UserContext(Context.getAuthenticationScheme());
+		// the reset email falls back to this locale for users without a default locale
+		resetContext.setLocale(callersContext.getLocale());
+		Context.setUserContext(resetContext);
 		try {
 			Context.addProxyPrivilege(PrivilegeConstants.GET_USERS);
 			Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
@@ -53,10 +61,7 @@ public class PasswordResetController2_2 extends BaseRestController {
 			}
 		}
 		finally {
-			Context.removeProxyPrivilege(PrivilegeConstants.GET_USERS);
-			Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
-			Context.removeProxyPrivilege(PrivilegeConstants.MANAGE_GLOBAL_PROPERTIES);
-			Context.removeProxyPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS);
+			Context.setUserContext(callersContext);
 		}
 	}
 	

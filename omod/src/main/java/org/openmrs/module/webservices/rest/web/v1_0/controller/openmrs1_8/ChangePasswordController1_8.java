@@ -68,6 +68,16 @@ public class ChangePasswordController1_8 extends BaseRestController {
 	@ResponseStatus(HttpStatus.OK)
 	public void changeOthersPassword(@PathVariable("userUuid") String userUuid, @RequestBody Map<String, String> body) {
 		String newPassword = body.get("newPassword");
+		// Privileges are read from the caller's roles, not Context, because any concurrent request on the
+		// same HTTP session can add proxy privileges to the Context
+		User caller = Context.getAuthenticatedUser();
+		if (caller == null) {
+			throw new APIAuthenticationException("Must be authenticated to change another user's password");
+		}
+		if (!caller.hasPrivilege(PrivilegeConstants.EDIT_USER_PASSWORDS)) {
+			throw new APIAuthenticationException("Privilege required: " + PrivilegeConstants.EDIT_USER_PASSWORDS);
+		}
+		
 		Context.addProxyPrivilege(PrivilegeConstants.GET_USERS);
 		User user;
 		try {
@@ -79,6 +89,9 @@ public class ChangePasswordController1_8 extends BaseRestController {
 		
 		if (user == null || user.getUserId() == null) {
 			throw new NullPointerException();
+		} else if (user.isSuperUser() && !user.equals(caller)
+		        && !caller.hasPrivilege(PrivilegeConstants.ASSIGN_SYSTEM_DEVELOPER_ROLE)) {
+			throw new APIAuthenticationException("Privilege required: " + PrivilegeConstants.ASSIGN_SYSTEM_DEVELOPER_ROLE);
 		} else {
 			userService.changePassword(user, newPassword);
 		}
