@@ -15,7 +15,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.function.Consumer;
+
+import org.hibernate.Hibernate;
 import org.hibernate.Query;
+import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.junit.Test;
 import org.openmrs.Location;
@@ -52,14 +56,16 @@ public class ClearDbCacheController2_0Test extends RestControllerTestUtils {
 	@Test
 	public void clearDbCache_shouldEvictTheEntityFromTheCaches() throws Exception {
 		PersonName name = personService.getPersonName(ID_2);
-		//Load the person so that the names are also stored  in person names collection region
-		personService.getPerson(name.getPerson().getPersonId());
-		//Let's have the name in a query cache
-		Query query = sessionFactory.getCurrentSession().createQuery("FROM PersonName WHERE personNameId = ?0");
-		query.setInteger(0, 9351);
-		query.setCacheable(true);
-		query.setCacheRegion(QUERY_REGION);
-		query.list();
+		inNewSession(session -> {
+			//Load the person so that the names are also stored in person names collection region
+			Hibernate.initialize(session.get(PersonName.class, ID_2).getPerson().getNames());
+			//Let's have the name in a query cache
+			Query query = session.createQuery("FROM PersonName WHERE personNameId = ?0");
+			query.setInteger(0, 9351);
+			query.setCacheable(true);
+			query.setCacheRegion(QUERY_REGION);
+			query.list();
+		});
 		
 		assertTrue(sessionFactory.getCache().containsEntity(PERSON_NAME_CLASS, ID_2));
 		assertTrue(sessionFactory.getCache().containsQuery(QUERY_REGION));
@@ -76,15 +82,7 @@ public class ClearDbCacheController2_0Test extends RestControllerTestUtils {
 	public void clearDbCache_shouldEvictAllEntitiesOfTheSpecifiedTypeFromTheCaches() throws Exception {
 		PersonName name1 = personService.getPersonName(ID_2);
 		PersonName name2 = personService.getPersonName(ID_8);
-		//Load the persons so that the names are also stored in person names collection region
-		personService.getPerson(name1.getPerson().getPersonId()).getNames();
-		personService.getPerson(name2.getPerson().getPersonId()).getNames();
-		Query query = sessionFactory.getCurrentSession().createQuery("FROM PersonName WHERE personNameId IN (?0, ?1)");
-		query.setInteger(0, name1.getPersonNameId());
-		query.setInteger(1, name2.getPersonNameId());
-		query.setCacheable(true);
-		query.setCacheRegion(QUERY_REGION);
-		query.list();
+		cachePersonNames();
 		
 		assertTrue(sessionFactory.getCache().containsEntity(PERSON_NAME_CLASS, ID_2));
 		assertTrue(sessionFactory.getCache().containsEntity(PERSON_NAME_CLASS, ID_8));
@@ -108,16 +106,8 @@ public class ClearDbCacheController2_0Test extends RestControllerTestUtils {
 	public void clearDbCache_shouldEvictAllEntitiesFromTheCaches() throws Exception {
 		PersonName name1 = personService.getPersonName(ID_2);
 		PersonName name2 = personService.getPersonName(ID_8);
-		//Load the location an persons so that the names also stored in person names collection region
-		personService.getPerson(name1.getPerson().getPersonId()).getNames();
-		personService.getPerson(name2.getPerson().getPersonId()).getNames();
-		locationService.getLocation(ID_2);
-		Query query = sessionFactory.getCurrentSession().createQuery("FROM PersonName WHERE personNameId IN (?0, ?1)");
-		query.setInteger(0, name1.getPersonNameId());
-		query.setInteger(1, name2.getPersonNameId());
-		query.setCacheable(true);
-		query.setCacheRegion(QUERY_REGION);
-		query.list();
+		cachePersonNames();
+		inNewSession(session -> session.get(Location.class, ID_2));
 		
 		assertTrue(sessionFactory.getCache().containsEntity(PERSON_NAME_CLASS, ID_2));
 		assertTrue(sessionFactory.getCache().containsEntity(PERSON_NAME_CLASS, ID_8));
@@ -146,6 +136,39 @@ public class ClearDbCacheController2_0Test extends RestControllerTestUtils {
 		MockHttpServletResponse response = handle(newPostRequest(CLEAR_DB_CACHE_URI, data));
 		
 		assertEquals(HttpStatus.NO_CONTENT.value(), response.getStatus());
+	}
+	
+	/**
+	 * Caches the person names with ids 2 and 8, their persons' name collections and a query returning
+	 * them
+	 */
+	private void cachePersonNames() {
+		inNewSession(session -> {
+			//Load the persons so that the names are also stored in person names collection region
+			Hibernate.initialize(session.get(PersonName.class, ID_2).getPerson().getNames());
+			Hibernate.initialize(session.get(PersonName.class, ID_8).getPerson().getNames());
+			Query query = session.createQuery("FROM PersonName WHERE personNameId IN (?0, ?1)");
+			query.setInteger(0, ID_2);
+			query.setInteger(1, ID_8);
+			query.setCacheable(true);
+			query.setCacheRegion(QUERY_REGION);
+			query.list();
+		});
+	}
+	
+	/**
+	 * Runs {@code work} in a new Hibernate session, so that what it loads reaches the second-level
+	 * cache. Infinispan doesn't cache what a session loads if the caches were cleared after the session
+	 * began, as the base test setup does for the test's own session whenever it reloads the test data.
+	 */
+	private void inNewSession(Consumer<Session> work) {
+		Session session = sessionFactory.openSession();
+		try {
+			work.accept(session);
+		}
+		finally {
+			session.close();
+		}
 	}
 	
 }
