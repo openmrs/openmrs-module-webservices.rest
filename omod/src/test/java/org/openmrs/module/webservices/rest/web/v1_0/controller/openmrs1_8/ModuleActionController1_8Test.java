@@ -16,6 +16,7 @@ import org.openmrs.module.webservices.helper.ModuleAction;
 import org.openmrs.module.webservices.rest.web.MockModuleFactoryWrapper;
 import org.openmrs.module.webservices.rest.web.RestConstants;
 import org.openmrs.module.webservices.rest.web.api.RestService;
+import org.openmrs.module.webservices.rest.web.response.ForbiddenException;
 import org.openmrs.module.webservices.rest.web.response.IllegalRequestException;
 import org.openmrs.module.webservices.rest.web.v1_0.controller.MainResourceControllerTest;
 import org.openmrs.module.webservices.rest.web.v1_0.resource.openmrs1_8.ModuleActionResource1_8;
@@ -26,6 +27,7 @@ import java.util.Arrays;
 
 import static org.hamcrest.CoreMatchers.hasItem;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.notNullValue;
@@ -70,6 +72,29 @@ public class ModuleActionController1_8Test extends MainResourceControllerTest {
 		assertThat(mockModuleFactory.startedModules, hasItem(mockModuleToLoad));
 	}
 	
+	@Test
+	public void shouldNotInstallModuleWhenWebAdminIsDisabled() throws Exception {
+		mockModuleFactory.webAdminEnabled = false;
+		mockModuleFactory.loadModuleMock = mockModuleToLoad;
+		assertThrows(ForbiddenException.class, () -> handle(newPostRequest(getURI(), "{\"action\":\"install\", \"modules\":[\""
+		        + getUuid() + "\"], \"installUri\":\"" + getInstallUri() + "\"}")));
+		assertThat(mockModuleFactory.loadedModules, not(hasItem(mockModuleToLoad)));
+		assertThat(mockModuleFactory.loadedModules, hasItem(atlasModule));
+	}
+
+	@Test
+	public void shouldNotChangeModulesWhenWebAdminIsDisabled() throws Exception {
+		mockModuleFactory.webAdminEnabled = false;
+		mockModuleFactory.startedModules.add(atlasModule);
+		for (String action : Arrays.asList("start", "stop", "restart", "unload")) {
+			assertThrows(action, ForbiddenException.class, () -> handle(newPostRequest(getURI(), "{\"action\":\""
+			        + action + "\", \"modules\":[\"" + getUuid() + "\"]}")));
+		}
+		assertThat(mockModuleFactory.loadedModules, hasItem(atlasModule));
+		assertThat(mockModuleFactory.startedModules, hasSize(1));
+		assertThat(mockModuleFactory.startedModules, hasItem(atlasModule));
+	}
+
 	@Test(expected = IllegalRequestException.class)
 	public void shouldThrowErrorOnPoorUri() throws Exception {
 		deserialize(handle(newPostRequest(getURI(), "{\"action\":\"install\", \"modules\":[\""
