@@ -25,6 +25,7 @@ import org.openmrs.module.webservices.rest.SimpleObject;
 import org.openmrs.module.webservices.rest.web.ConversionUtil;
 import org.openmrs.module.webservices.rest.web.RequestContext;
 import org.openmrs.module.webservices.rest.web.RestConstants;
+import org.openmrs.module.webservices.rest.web.RestUtil;
 import org.openmrs.module.webservices.rest.web.annotation.PropertyGetter;
 import org.openmrs.module.webservices.rest.web.annotation.PropertySetter;
 import org.openmrs.module.webservices.rest.web.annotation.Resource;
@@ -351,8 +352,19 @@ public class PatientResource1_8 extends DataDelegatingCrudResource<Patient> {
 			return new AlreadyPaged<Patient>(context, duplicatedPatientsFound, false, (long) duplicatedPatientsFound.size());
 		}
 
+		int maxResults = RestUtil.getPatientSearchMaxResults();
+		String query = context.getParameter("q");
+		if (maxResults <= 0) {
+			// A zero-length request keeps the patient-service privilege check and skips the search.
+			List<Patient> patients = Context.getPatientService().getPatients(query, 0, 0);
+			return new AlreadyPaged<>(context, patients, false, 0L);
+		}
+		if (context.getLimit() > maxResults) {
+			context.setLimit(maxResults);
+		}
+
 		return new ServiceSearcher<Patient>(PatientService.class, "getPatients", "getCountOfPatients").search(
-		    context.getParameter("q"), context);
+		    query, context);
 	}
 	
 	/**
