@@ -39,7 +39,7 @@ public class MockModuleFactoryWrapper extends ModuleFactoryWrapper {
 	public void checkWebAdminEnabled() {
 		if (!webAdminEnabled) {
 			throw new ForbiddenException(
-			    "Module uploads are not allowed. Set the runtime property module.allow_web_admin=true to enable.");
+			    "Module administration via the web is not allowed. It is controlled by the runtime properties module.allow_upload and module.allow_web_admin.");
 		}
 	}
 
