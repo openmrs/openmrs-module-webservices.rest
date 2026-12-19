@@ -17,9 +17,9 @@ import org.openmrs.api.APIAuthenticationException;
 import org.openmrs.api.context.Context;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.openmrs.module.webservices.rest.SimpleObject;
 import org.openmrs.module.webservices.rest.web.RestConstants;
 import org.openmrs.module.webservices.rest.web.RestUtil;
+import org.openmrs.module.webservices.rest.web.response.RestErrorResponse;
 import org.openmrs.api.ValidationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.stereotype.Controller;
@@ -53,7 +53,7 @@ public class BaseRestController {
 	 */
 	@ExceptionHandler(APIAuthenticationException.class)
 	@ResponseBody
-	public SimpleObject apiAuthenticationExceptionHandler(Exception ex, HttpServletRequest request,
+	public RestErrorResponse apiAuthenticationExceptionHandler(Exception ex, HttpServletRequest request,
 	        HttpServletResponse response) throws Exception {
 		int errorCode;
 		String errorDetail;
@@ -75,7 +75,7 @@ public class BaseRestController {
 	
 	@ExceptionHandler(ValidationException.class)
 	@ResponseBody
-	public SimpleObject validationExceptionHandler(ValidationException validationException, HttpServletRequest request,
+	public RestErrorResponse validationExceptionHandler(ValidationException validationException, HttpServletRequest request,
 	        HttpServletResponse response) {
 		response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 		return RestUtil.wrapValidationErrorResponse(validationException);
@@ -87,7 +87,7 @@ public class BaseRestController {
 	 */
 	@ExceptionHandler(ConversionException.class)
 	@ResponseBody
-	public SimpleObject conversionExceptionHandler(ConversionException conversionException, HttpServletRequest request,
+	public RestErrorResponse conversionExceptionHandler(ConversionException conversionException, HttpServletRequest request,
 	        HttpServletResponse response) {
 		response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 		return RestUtil.wrapErrorResponse(conversionException, "");
@@ -95,7 +95,7 @@ public class BaseRestController {
 	
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	@ResponseBody
-	public SimpleObject httpMessageNotReadableExceptionHandler(HttpMessageNotReadableException httpMessageNotReadableException, HttpServletRequest request,
+	public RestErrorResponse httpMessageNotReadableExceptionHandler(HttpMessageNotReadableException httpMessageNotReadableException, HttpServletRequest request,
 	        HttpServletResponse response) {
 		response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 		return RestUtil.wrapErrorResponse(httpMessageNotReadableException, "");
@@ -103,7 +103,7 @@ public class BaseRestController {
 	
 	@ExceptionHandler(Exception.class)
 	@ResponseBody
-	public SimpleObject handleException(Exception ex, HttpServletRequest request, HttpServletResponse response)
+	public RestErrorResponse handleException(Exception ex, HttpServletRequest request, HttpServletResponse response)
 	        throws Exception {
 		int errorCode = DEFAULT_ERROR_CODE;
 		String errorDetail = DEFAULT_ERROR_DETAIL;

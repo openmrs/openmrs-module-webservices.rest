@@ -10,7 +10,6 @@
 package org.openmrs.module.webservices.rest.web;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 
 import javax.servlet.http.HttpServletRequest;
@@ -21,7 +20,7 @@ import org.mockito.Mockito;
 import org.openmrs.GlobalProperty;
 import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
-import org.openmrs.module.webservices.rest.SimpleObject;
+import org.openmrs.module.webservices.rest.web.response.RestErrorResponse;
 import org.openmrs.web.test.BaseModuleWebContextSensitiveTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -145,9 +144,8 @@ public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
 	 */
 	@Test
 	public void wrapErrorResponse_shouldSetExceptionMessageIfReasonIsNull() throws Exception {
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), null);
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("[exceptionmessage]", errorResponseMap.get("message"));
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), null);
+		Assert.assertEquals("[exceptionmessage]", returnObject.getError().getMessage());
 	}
 	
 	/**
@@ -156,9 +154,8 @@ public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
 	 */
 	@Test
 	public void wrapErrorResponse_shouldSetExceptionMessageIfReasonIsEmpty() throws Exception {
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), "");
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("[exceptionmessage]", errorResponseMap.get("message"));
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), "");
+		Assert.assertEquals("[exceptionmessage]", returnObject.getError().getMessage());
 	}
 	
 	/**
@@ -167,9 +164,8 @@ public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
 	 */
 	@Test
 	public void wrapErrorResponse_shouldSetReasonAsMessageIfNotEmpty() throws Exception {
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), "reason");
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("reason [exceptionmessage]", errorResponseMap.get("message"));
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(new Exception("exceptionmessage"), "reason");
+		Assert.assertEquals("reason [exceptionmessage]", returnObject.getError().getMessage());
 	}
 	
 	/**
@@ -181,10 +177,9 @@ public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
 		Exception apiException = new APIException("exceptionmessage");
 		apiException.setStackTrace(new StackTraceElement[] { new StackTraceElement("org.mypackage.myclassname", "methodName", "fileName", 149) });
 
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(apiException, "wraperrorresponsemessage");
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(apiException, "wraperrorresponsemessage");
 
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("org.mypackage.myclassname:149", errorResponseMap.get("code"));
+		Assert.assertEquals("org.mypackage.myclassname:149", returnObject.getError().getCode());
 	}
 	
 	/**
@@ -196,30 +191,27 @@ public class RestUtilTest extends BaseModuleWebContextSensitiveTest {
 		Exception apiException = new APIException("exceptionmessage");
 		apiException.setStackTrace(new StackTraceElement[] {} );
 		
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(apiException, "wraperrorresponsemessage");
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(apiException, "wraperrorresponsemessage");
 		
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("", errorResponseMap.get("code"));
-		Assert.assertEquals("", errorResponseMap.get("detail"));
+		Assert.assertEquals("", returnObject.getError().getCode());
+		Assert.assertEquals("", returnObject.getError().getDetail());
 	}
 	@Test
 	public void wrapErrorResponse_shouldSetStackTraceDetailsIfGlobalPropEnabled() throws Exception {
 		Context.getAdministrationService().saveGlobalProperty(
 				new GlobalProperty(RestConstants.ENABLE_STACK_TRACE_DETAILS_GLOBAL_PROPERTY_NAME, "true"));
 		Exception ex = new Exception("exceptionmessage");
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(ex, "wraperrorresponsemessage");
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(ex, "wraperrorresponsemessage");
 
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertNotEquals("", errorResponseMap.get("detail"));
+		Assert.assertNotEquals("", returnObject.getError().getDetail());
 	}
 	@Test
 	public void wrapErrorResponse_shouldSetNoStackTraceDetailsIfGlobalPropDisabled() throws Exception {
 		Context.getAdministrationService().saveGlobalProperty(
 				new GlobalProperty(RestConstants.ENABLE_STACK_TRACE_DETAILS_GLOBAL_PROPERTY_NAME, "false"));
 		Exception ex = new Exception("exceptionmessage");
-		SimpleObject returnObject = RestUtil.wrapErrorResponse(ex, "wraperrorresponsemessage");
+		RestErrorResponse returnObject = RestUtil.wrapErrorResponse(ex, "wraperrorresponsemessage");
 
-		LinkedHashMap errorResponseMap = (LinkedHashMap) returnObject.get("error");
-		Assert.assertEquals("", errorResponseMap.get("detail"));
+		Assert.assertEquals("", returnObject.getError().getDetail());
 	}
 }
