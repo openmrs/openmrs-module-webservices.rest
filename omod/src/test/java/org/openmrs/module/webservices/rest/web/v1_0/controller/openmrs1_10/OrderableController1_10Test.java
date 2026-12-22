@@ -174,4 +174,16 @@ public class OrderableController1_10Test extends MainResourceControllerTest {
 	public void shouldGetRefByUuid() throws Exception {
 	}
 	
+	@Test
+	public void shouldReturnTheRequestedPageOfResults() throws Exception {
+		SimpleObject all = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"))));
+		List<Object> allResults = Util.getResultsList(all);
+		
+		SimpleObject secondPage = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"),
+		    new Parameter("limit", "1"), new Parameter("startIndex", "1"), new Parameter("totalCount", "true"))));
+		
+		Assertions.assertEquals(allResults.subList(1, 2), Util.getResultsList(secondPage));
+		Assertions.assertEquals(allResults.size(), (int) secondPage.get("totalCount"));
+	}
+	
 }

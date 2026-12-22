@@ -28,9 +28,9 @@ import org.openmrs.module.webservices.rest.web.representation.FullRepresentation
 import org.openmrs.module.webservices.rest.web.representation.RefRepresentation;
 import org.openmrs.module.webservices.rest.web.representation.Representation;
 import org.openmrs.module.webservices.rest.web.resource.api.Searchable;
+import org.openmrs.module.webservices.rest.web.resource.impl.AlreadyPaged;
 import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResource;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription;
-import org.openmrs.module.webservices.rest.web.resource.impl.NeedsPaging;
 import org.openmrs.module.webservices.rest.web.response.ResourceDoesNotSupportOperationException;
 import org.openmrs.module.webservices.rest.web.response.ResponseException;
 
@@ -128,9 +128,12 @@ public class ConceptSearchResource1_9 extends BaseDelegatingResource<ConceptSear
 		List<Locale> locales = new ArrayList<Locale>();
 		locales.add(Context.getLocale());
 		
-		return new NeedsPaging<ConceptSearchResult>(Context.getConceptService().getConcepts(query, locales,
-		    context.getIncludeAll(), conceptClasses, null, null, null, null, context.getStartIndex(), context.getLimit()),
-		        context).toSimpleObject(this);
+		List<ConceptSearchResult> results = Context.getConceptService().getConcepts(query, locales, context.getIncludeAll(),
+		    conceptClasses, null, null, null, null, context.getStartIndex(), context.getLimit());
+		int count = Context.getConceptService().getCountOfConcepts(query, locales, context.getIncludeAll(), conceptClasses,
+		    null, null, null, null);
+		boolean hasMore = count > context.getStartIndex() + context.getLimit();
+		return new AlreadyPaged<ConceptSearchResult>(context, results, hasMore, Long.valueOf(count)).toSimpleObject(this);
 	}
 	
 	/**
