@@ -83,7 +83,8 @@ public class ConceptReferenceTermSearchHandler1_9 implements SearchHandler {
 			List<ConceptReferenceTerm> terms = conceptService.getConceptReferenceTerms(null, conceptSource,
 			    context.getStartIndex(), context.getLimit(), context.getIncludeAll());
 			int count = conceptService.getCountOfConceptReferenceTerms(null, conceptSource, context.getIncludeAll());
-			return new AlreadyPaged<ConceptReferenceTerm>(context, terms, context.getIncludeAll(), Long.valueOf(count));
+			boolean hasMoreTerms = count > (context.getStartIndex() + context.getLimit());
+			return new AlreadyPaged<ConceptReferenceTerm>(context, terms, hasMoreTerms, Long.valueOf(count));
 		} else if (searchType.equals(SEARCH_TYPE_EQUAL)) {
 			if (conceptSource != null) {
 				ConceptReferenceTerm term = conceptService.getConceptReferenceTermByCode(codeOrName, conceptSource);
