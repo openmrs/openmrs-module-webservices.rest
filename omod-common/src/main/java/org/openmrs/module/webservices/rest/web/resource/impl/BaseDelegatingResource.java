@@ -734,7 +734,7 @@ public abstract class BaseDelegatingResource<T> extends BaseDelegatingConverter<
 			}
 			if (annotatedSetter != null) {
 				Type expectedType = annotatedSetter.getGenericParameterTypes()[1];
-				value = ConversionUtil.convert(value, expectedType);
+				value = ConversionUtil.convert(value, expectedType, instance);
 				annotatedSetter.invoke(handler, instance, value);
 				return;
 			}

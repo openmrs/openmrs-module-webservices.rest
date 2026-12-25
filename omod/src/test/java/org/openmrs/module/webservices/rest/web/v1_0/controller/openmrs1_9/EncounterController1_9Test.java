@@ -43,6 +43,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -575,5 +576,112 @@ public class EncounterController1_9Test extends MainResourceControllerTest {
 			}
 		}
 		return null;
+	}
+	
+	@Test
+	public void updateEncounter_shouldNotModifyReferencedVisitWhenSentByUuid() throws Exception {
+		EncounterService es = Context.getEncounterService();
+		VisitService vs = Context.getVisitService();
+		Encounter encounter = es.getEncounterByUuid(getUuid());
+		SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
+		
+		Date originalStopDatetime = iso.parse("2008-08-05T12:00:00.000+0000");
+		Visit currentVisit = new Visit(encounter.getPatient(), vs.getVisitTypeByUuid(RestTestConstants1_9.VISIT_TYPE_UUID),
+		        iso.parse("2008-07-31T00:00:00.000+0000"));
+		currentVisit.setStopDatetime(originalStopDatetime);
+		vs.saveVisit(currentVisit);
+		encounter.setVisit(currentVisit);
+		es.saveEncounter(encounter);
+		
+		Date otherStopDatetime = iso.parse("2008-08-10T15:30:00.000+0000");
+		Visit otherVisit = new Visit(encounter.getPatient(), vs.getVisitTypeByUuid(RestTestConstants1_9.VISIT_TYPE_UUID),
+		        iso.parse("2008-07-30T00:00:00.000+0000"));
+		otherVisit.setStopDatetime(otherStopDatetime);
+		vs.saveVisit(otherVisit);
+		
+		Context.flushSession();
+		Context.clearSession();
+		
+		// Updating an encounter with its existing visit's uuid plus a different stopDatetime must not modify the visit
+		String attemptedStop = "2008-08-01T23:59:59.000+0000";
+		SimpleObject sameVisitPayload = new SimpleObject().add("visit",
+		    new SimpleObject().add("uuid", currentVisit.getUuid()).add("stopDatetime", attemptedStop));
+		handle(newPostRequest(getURI() + "/" + getUuid(), sameVisitPayload));
+		Context.flushSession();
+		Context.clearSession();
+		
+		Assertions.assertEquals(originalStopDatetime.getTime(),
+		    vs.getVisitByUuid(currentVisit.getUuid()).getStopDatetime().getTime());
+		
+		// Re-assigning the encounter to another existing visit by map must switch the visit without modifying its dates
+		SimpleObject otherVisitPayload = new SimpleObject().add("visit",
+		    new SimpleObject().add("uuid", otherVisit.getUuid()).add("stopDatetime", attemptedStop));
+		handle(newPostRequest(getURI() + "/" + getUuid(), otherVisitPayload));
+		Context.flushSession();
+		Context.clearSession();
+		
+		Assertions.assertEquals(otherVisit.getUuid(), es.getEncounterByUuid(getUuid()).getVisit().getUuid());
+		Assertions.assertEquals(otherStopDatetime.getTime(),
+		    vs.getVisitByUuid(otherVisit.getUuid()).getStopDatetime().getTime());
+	}
+	
+	@Test
+	public void updateEncounter_shouldNotRevertVisitDatesWhenRepostingRetrievedEncounter() throws Exception {
+		EncounterService es = Context.getEncounterService();
+		VisitService vs = Context.getVisitService();
+		Encounter encounter = es.getEncounterByUuid(getUuid());
+		SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
+		
+		Visit visit = new Visit(encounter.getPatient(), vs.getVisitTypeByUuid(RestTestConstants1_9.VISIT_TYPE_UUID),
+		        iso.parse("2008-07-31T00:00:00.000+0000"));
+		visit.setStopDatetime(iso.parse("2008-08-02T10:00:00.000+0000"));
+		vs.saveVisit(visit);
+		encounter.setVisit(visit);
+		es.saveEncounter(encounter);
+		
+		Context.flushSession();
+		Context.clearSession();
+		
+		SimpleObject retrieved = deserialize(handle(newGetRequest(getURI() + "/" + getUuid(),
+		    new Parameter(RestConstants.REQUEST_PROPERTY_FOR_REPRESENTATION, RestConstants.REPRESENTATION_FULL))));
+		
+		Date updatedStopDatetime = iso.parse("2008-08-06T18:00:00.000+0000");
+		Visit managedVisit = vs.getVisitByUuid(visit.getUuid());
+		managedVisit.setStopDatetime(updatedStopDatetime);
+		vs.saveVisit(managedVisit);
+		Context.flushSession();
+		Context.clearSession();
+		
+		retrieved.put("encounterDatetime", "2008-08-01T10:00:00.000+0000");
+		handle(newPostRequest(getURI() + "/" + getUuid(), retrieved));
+		Context.flushSession();
+		Context.clearSession();
+		
+		Assertions.assertEquals(updatedStopDatetime.getTime(),
+		    vs.getVisitByUuid(visit.getUuid()).getStopDatetime().getTime());
+	}
+	
+	@Test
+	public void createEncounter_shouldNotModifyReferencedVisitOrLocationWhenSentByUuid() throws Exception {
+		VisitService vs = Context.getVisitService();
+		SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
+		Visit visit = vs.getVisitByUuid(RestTestConstants1_9.VISIT_UUID);
+		Date originalStopDatetime = visit.getStopDatetime();
+		String locationUuid = "9356400c-a5a2-4532-8f2b-2361b3446eb8";
+		String originalLocationName = Context.getLocationService().getLocationByUuid(locationUuid).getName();
+		
+		SimpleObject payload = new SimpleObject()
+		        .add("visit", new SimpleObject().add("uuid", visit.getUuid()).add("stopDatetime", "2020-01-01T00:00:00.000+0000"))
+		        .add("location", new SimpleObject().add("uuid", locationUuid).add("name", "Injected Location Name"))
+		        .add("encounterType", "61ae96f4-6afe-4351-b6f8-cd4fc383cce1")
+		        .add("encounterDatetime", "2011-01-15")
+		        .add("patient", "da7f524f-27ce-4bb2-86d6-6d1d05312bd5");
+		
+		handle(newPostRequest(getURI(), payload));
+		Context.flushSession();
+		Context.clearSession();
+		
+		Assertions.assertEquals(originalStopDatetime, vs.getVisitByUuid(RestTestConstants1_9.VISIT_UUID).getStopDatetime());
+		Assertions.assertEquals(originalLocationName, Context.getLocationService().getLocationByUuid(locationUuid).getName());
 	}
 }

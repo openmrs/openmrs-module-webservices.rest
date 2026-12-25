@@ -526,4 +526,60 @@ public class ObsController1_9Test extends MainResourceControllerTest {
 	private void setupBinaryDataHandler() {
 		adminService.saveGlobalProperty(new GlobalProperty("obs.complex_obs_dir", "complexObsDir"));
 	}
+
+	@Test
+	public void createObs_shouldNotModifyReferencedConceptNameViaValueCodedName() throws Exception {
+		Concept codedValueConcept = conceptService.getConceptByUuid("92afda7c-78c9-47bd-a841-0de0817027d4");
+		ConceptName conceptName = codedValueConcept.getName();
+		String originalName = conceptName.getName();
+
+		SimpleObject payload = new SimpleObject()
+		        .add("concept", "89ca642a-dab6-4f20-b712-e12ca4fc6d36")
+		        .add("value", codedValueConcept.getUuid())
+		        .add("valueCodedName",
+		            new SimpleObject().add("uuid", conceptName.getUuid()).add("name", "HACKED CONCEPT NAME"))
+		        .add("person", "5946f880-b197-400b-9caa-a3c661d23041")
+		        .add("obsDatetime", "2015-09-07T00:00:00.000+0530");
+
+		handle(newPostRequest(getURI(), payload));
+		Context.flushSession();
+		Context.clearSession();
+
+		ConceptName reloaded = conceptService.getConceptNameByUuid(conceptName.getUuid());
+		assertEquals(originalName, reloaded.getName());
+	}
+
+	@Test
+	public void updateObs_shouldNotModifyExistingGroupMembersWhenSentByUuid() throws Exception {
+		Encounter encounter = Context.getEncounterService().getEncounter(3);
+
+		Obs member = new Obs();
+		member.setPerson(encounter.getPatient());
+		member.setConcept(conceptService.getConcept(5089));
+		member.setValueNumeric(81.0);
+		member.setObsDatetime(encounter.getEncounterDatetime());
+
+		Obs group = new Obs();
+		group.setPerson(encounter.getPatient());
+		group.setConcept(conceptService.getConcept(23));
+		group.setObsDatetime(encounter.getEncounterDatetime());
+		group.setEncounter(encounter);
+		group.addGroupMember(member);
+		Context.getObsService().saveObs(group, "test");
+
+		Context.flushSession();
+		Context.clearSession();
+
+		String memberUuid = member.getUuid();
+		SimpleObject payload = new SimpleObject().add("groupMembers",
+		    java.util.Collections.singletonList(new SimpleObject().add("uuid", memberUuid).add("value", 999.0)));
+
+		handle(newPostRequest(getURI() + "/" + group.getUuid(), payload));
+		Context.flushSession();
+		Context.clearSession();
+
+		Obs reloadedMember = Context.getObsService().getObsByUuid(memberUuid);
+		Assertions.assertFalse(reloadedMember.getVoided());
+		assertEquals(81.0, reloadedMember.getValueNumeric());
+	}
 }

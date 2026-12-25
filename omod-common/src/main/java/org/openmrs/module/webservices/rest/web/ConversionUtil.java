@@ -30,11 +30,13 @@ import org.openmrs.module.webservices.rest.web.resource.impl.BaseDelegatingResou
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceDescription.Property;
 import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingResourceHandler;
+import org.openmrs.module.webservices.rest.web.resource.impl.DelegatingSubResource;
 import org.openmrs.module.webservices.rest.web.response.ConversionException;
 import org.openmrs.security.Authorize;
 import org.openmrs.security.DomainObjectAuthorizationRule;
 import org.openmrs.util.HandlerUtil;
 import org.openmrs.util.LocaleUtility;
+import org.openmrs.util.OpenmrsUtil;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.lang.reflect.Array;
@@ -256,12 +258,7 @@ public class ConversionUtil {
 	 * <strong>Should</strong> resolve TypeVariables to actual type
 	 */
 	public static Object convert(Object object, Type toType, Object instance) throws ConversionException {
-		if (instance != null && toType instanceof TypeVariable<?>) {
-			TypeVariable<?> temp = ((TypeVariable<?>) toType);
-			toType = getTypeVariableClass(instance.getClass(), temp);
-		}
-		
-		return convert(object, toType);
+		return convertInternal(object, toType, instance);
 	}
 	
 	/**
@@ -276,10 +273,19 @@ public class ConversionUtil {
 	 * <strong>Should</strong> convert to an array
 	 * <strong>Should</strong> convert to a class
 	 */
-	@SuppressWarnings({ "rawtypes", "unchecked" })
 	public static Object convert(Object object, Type toType) throws ConversionException {
+		return convertInternal(object, toType, null);
+	}
+	
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static Object convertInternal(Object object, Type toType, Object parentInstance) throws ConversionException {
 		if (object == null) {
 			return null;
+		}
+		
+		if (parentInstance != null && toType instanceof TypeVariable<?>) {
+			TypeVariable<?> temp = ((TypeVariable<?>) toType);
+			toType = getTypeVariableClass(parentInstance.getClass(), temp);
 		}
 		
 		Class<?> toClass = toType instanceof Class ? ((Class<?>) toType) : (Class<?>) (((ParameterizedType) toType)
@@ -298,7 +304,7 @@ public class ConversionUtil {
 				
 				int i = 0;
 				for (Object element : input) {
-					Array.set(ret, i, convert(element, targetElementType));
+					Array.set(ret, i, convertInternal(element, targetElementType, parentInstance));
 					++i;
 				}
 				return ret;
@@ -320,7 +326,7 @@ public class ConversionUtil {
 				ParameterizedType toParameterizedType = (ParameterizedType) toType;
 				Type targetElementType = toParameterizedType.getActualTypeArguments()[0];
 				for (Object element : (Collection) object) {
-					ret.add(convert(element, targetElementType));
+					ret.add(convertInternal(element, targetElementType, parentInstance));
 				}
 			} else {
 				// otherwise we must just add all items in a non-type-safe manner
@@ -369,7 +375,7 @@ public class ConversionUtil {
 			}
 			catch (Exception ex) {}
 		} else if (object instanceof Map) {
-			return convertMap((Map<String, ?>) object, toClass);
+			return convertMap((Map<String, ?>) object, toClass, parentInstance);
 		}
 		if (toClass.isAssignableFrom(Double.class) && object instanceof Number) {
 			return ((Number) object).doubleValue();
@@ -393,8 +399,12 @@ public class ConversionUtil {
 	 *         on it
 	 * @throws ConversionException
 	 */
-	@SuppressWarnings({ "rawtypes", "unchecked" })
 	public static Object convertMap(Map<String, ?> map, Class<?> toClass) throws ConversionException {
+		return convertMap(map, toClass, null);
+	}
+	
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static Object convertMap(Map<String, ?> map, Class<?> toClass, Object parentInstance) throws ConversionException {
 		// TODO handle refs by fetching the object at their URI
 		Converter converter = getConverter(toClass);
 		
@@ -407,6 +417,11 @@ public class ConversionUtil {
 		if (ret == null) {
 			String type = (String) map.get(RestConstants.PROPERTY_FOR_TYPE);
 			ret = converter.newInstance(type);
+		} else if (!canUpdateExistingNestedObject(converter, ret, parentInstance)) {
+			// Treat referenced objects fetched by uuid as read-only references so nested payloads
+			// cannot bypass top-level validation and authorization rules, unless the object is an
+			// owned sub-resource of the parent instance currently being populated.
+			return ret;
 		}
 		
 		// If the converter is a resource handler use the order of properties of its default representation
@@ -431,6 +446,16 @@ public class ConversionUtil {
 			converter.setProperty(ret, prop.getKey(), prop.getValue());
 		}
 		return ret;
+	}
+	
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static boolean canUpdateExistingNestedObject(Converter converter, Object existingObject,
+	        Object parentInstance) {
+		if (parentInstance == null || !(converter instanceof DelegatingSubResource)) {
+			return false;
+		}
+		Object expectedParent = ((DelegatingSubResource) converter).getParent(existingObject);
+		return expectedParent != null && OpenmrsUtil.nullSafeEquals(expectedParent, parentInstance);
 	}
 	
 	/**
