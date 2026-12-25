@@ -174,4 +174,35 @@ public class OrderableController1_10Test extends MainResourceControllerTest {
 	public void shouldGetRefByUuid() throws Exception {
 	}
 	
+	@Test
+	public void shouldReturnTheRequestedPageOfResults() throws Exception {
+		SimpleObject all = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"))));
+		List<Object> allResults = Util.getResultsList(all);
+		
+		SimpleObject secondPage = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"),
+		    new Parameter("limit", "1"), new Parameter("startIndex", "1"), new Parameter("totalCount", "true"))));
+		
+		Assertions.assertEquals(allResults.subList(1, 2), Util.getResultsList(secondPage));
+		Assertions.assertEquals(allResults.size(), (int) secondPage.get("totalCount"));
+	}
+	
+	@Test
+	public void shouldLinkToTheNextPageOnlyIfThereIsOne() throws Exception {
+		int total = Util.getResultsSize(deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a")))));
+		
+		SimpleObject firstPage = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"),
+		    new Parameter("limit", "1"))));
+		SimpleObject lastPage = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "a"),
+		    new Parameter("limit", "1"), new Parameter("startIndex", String.valueOf(total - 1)))));
+		
+		Assertions.assertEquals("next", getOnlyLink(firstPage).get("rel"));
+		Assertions.assertEquals("prev", getOnlyLink(lastPage).get("rel"));
+	}
+	
+	private Map<String, String> getOnlyLink(SimpleObject page) {
+		List<Map<String, String>> links = page.get("links");
+		Assertions.assertEquals(1, links.size());
+		return links.get(0);
+	}
+	
 }

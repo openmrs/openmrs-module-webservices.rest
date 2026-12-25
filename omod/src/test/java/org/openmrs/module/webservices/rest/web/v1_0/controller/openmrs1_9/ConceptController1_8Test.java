@@ -805,4 +805,18 @@ public class ConceptController1_8Test extends MainResourceControllerTest {
 		return concept;
 	}
 	
+	@Test
+	public void shouldReturnTheRequestedPageOfFuzzySearchResults() throws Exception {
+		SimpleObject all = deserialize(handle(
+		    newGetRequest(getURI(), new Parameter("searchType", "fuzzy"), new Parameter("name", "food"))));
+		List<Object> allResults = Util.getResultsList(all);
+		
+		SimpleObject secondPage = deserialize(handle(newGetRequest(getURI(), new Parameter("searchType", "fuzzy"),
+		    new Parameter("name", "food"),
+		    new Parameter("limit", "1"), new Parameter("startIndex", "1"), new Parameter("totalCount", "true"))));
+		
+		Assertions.assertEquals(allResults.subList(1, 2), Util.getResultsList(secondPage));
+		Assertions.assertEquals(allResults.size(), (int) secondPage.get("totalCount"));
+	}
+	
 }

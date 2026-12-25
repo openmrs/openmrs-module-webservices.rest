@@ -110,6 +110,18 @@ public class ConceptSearchController1_9Test extends MainResourceControllerTest {
 		        isConceptWithUuid("f923524a-b90c-4870-a948-4125638606fd")));
 	}
 	
+	@Test
+	public void shouldReturnTheRequestedPageOfResults() throws Exception {
+		SimpleObject all = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "food"))));
+		List<Object> allResults = Util.getResultsList(all);
+		
+		SimpleObject secondPage = deserialize(handle(newGetRequest(getURI(), new Parameter("q", "food"),
+		    new Parameter("limit", "1"), new Parameter("startIndex", "1"), new Parameter("totalCount", "true"))));
+		
+		Assertions.assertEquals(allResults.subList(1, 2), Util.getResultsList(secondPage));
+		Assertions.assertEquals(allResults.size(), (int) secondPage.get("totalCount"));
+	}
+	
 	private Matcher<? super Object> isConceptWithUuid(final String uuid) {
 		return new TypeSafeMatcher<Object>(
 		                                   Object.class) {

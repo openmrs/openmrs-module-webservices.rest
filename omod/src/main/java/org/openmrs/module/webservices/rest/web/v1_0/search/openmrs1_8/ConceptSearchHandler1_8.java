@@ -25,6 +25,7 @@ import org.openmrs.module.webservices.rest.web.resource.api.PageableResult;
 import org.openmrs.module.webservices.rest.web.resource.api.SearchConfig;
 import org.openmrs.module.webservices.rest.web.resource.api.SearchHandler;
 import org.openmrs.module.webservices.rest.web.resource.api.SearchQuery;
+import org.openmrs.module.webservices.rest.web.resource.impl.AlreadyPaged;
 import org.openmrs.module.webservices.rest.web.resource.impl.EmptySearchResult;
 import org.openmrs.module.webservices.rest.web.resource.impl.NeedsPaging;
 import org.openmrs.module.webservices.rest.web.response.InvalidSearchException;
@@ -134,7 +135,10 @@ public class ConceptSearchHandler1_8 implements SearchHandler {
 			for (ConceptSearchResult csr : searchResults) {
 				results.add(csr.getConcept());
 			}
-			return new NeedsPaging<Concept>(results, context);
+			int count = conceptService.getCountOfConcepts(name, locales, context.getIncludeAll(), classes, null, null, null,
+			    null);
+			boolean hasMore = count > context.getStartIndex() + context.getLimit();
+			return new AlreadyPaged<Concept>(context, results, hasMore, Long.valueOf(count));
 		} else if (searchType == null || "equals".equals(searchType)) {
 			
 			if (name != null) {
