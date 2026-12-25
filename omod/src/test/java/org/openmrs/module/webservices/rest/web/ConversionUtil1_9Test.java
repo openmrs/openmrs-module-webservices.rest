@@ -233,4 +233,20 @@ public class ConversionUtil1_9Test extends BaseModuleWebContextSensitiveTest {
         user.setUsername("limited_user");
         userService.createUser(user, "LimitedTest123");
     }
+
+    @Test
+    public void convertMap_shouldNotModifyExistingObjectResolvedByUuidWithoutOwnedParentContext() {
+        Visit visit = Context.getVisitService().getVisitByUuid(RestTestConstants1_9.VISIT_UUID);
+        assertNotNull(visit);
+        java.util.Date originalStopDatetime = visit.getStopDatetime();
+
+        SimpleObject visitMap = new SimpleObject()
+                .add("uuid", visit.getUuid())
+                .add("stopDatetime", "2020-01-01T00:00:00.000+0000");
+
+        Object converted = ConversionUtil.convertMap(visitMap, Visit.class);
+        assertInstanceOf(Visit.class, converted);
+        assertEquals(visit.getUuid(), ((Visit) converted).getUuid());
+        assertEquals(originalStopDatetime, ((Visit) converted).getStopDatetime());
+    }
 }

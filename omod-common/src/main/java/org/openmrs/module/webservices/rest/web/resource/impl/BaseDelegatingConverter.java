@@ -97,7 +97,7 @@ public abstract class BaseDelegatingConverter<T> implements Converter<T>, Delega
 			Method annotatedSetter = ReflectionUtil.findPropertySetterMethod(this, propertyName);
 			if (annotatedSetter != null) {
 				Type expectedType = annotatedSetter.getGenericParameterTypes()[1];
-				value = ConversionUtil.convert(value, expectedType);
+				value = ConversionUtil.convert(value, expectedType, instance);
 				annotatedSetter.invoke(this, instance, value);
 				return;
 			}

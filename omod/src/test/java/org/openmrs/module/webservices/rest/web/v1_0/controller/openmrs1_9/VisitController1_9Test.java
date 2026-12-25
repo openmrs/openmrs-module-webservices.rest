@@ -384,4 +384,49 @@ public class VisitController1_9Test extends MainResourceControllerTest {
 
     }
 
+    @Test
+    public void shouldNotModifyReferencedEncountersWhenUpdatingVisit() throws Exception {
+        final String encounterUuid = "6519d653-393b-4118-9c83-a3715b82d4ac";
+        Encounter originalEncounter = Context.getEncounterService().getEncounterByUuid(encounterUuid);
+        Date originalDatetime = originalEncounter.getEncounterDatetime();
+
+        SimpleObject payload = new SimpleObject().add("encounters",
+                java.util.Collections.singletonList(new SimpleObject()
+                        .add("uuid", encounterUuid)
+                        .add("encounterDatetime", "2020-01-01T00:00:00.000+0000")));
+
+        handle(newPostRequest(getURI() + "/" + getUuid(), payload));
+        Context.flushSession();
+        Context.clearSession();
+
+        Encounter reloaded = Context.getEncounterService().getEncounterByUuid(encounterUuid);
+        assertEquals(originalDatetime.getTime(), reloaded.getEncounterDatetime().getTime());
+    }
+
+    @Test
+    public void shouldNotModifyVisitAttributeBelongingToAnotherVisit() throws Exception {
+        executeDataSet(RestTestConstants1_9.TEST_DATASET);
+
+        Visit existingVisit = service.getVisitByUuid(getUuid());
+        VisitAttribute existingAttr = service.getVisitAttributeByUuid(RestTestConstants1_9.VISIT_ATTRIBUTE_UUID);
+        String originalValueRef = existingAttr.getValueReference();
+
+        Visit otherVisit = new Visit(existingVisit.getPatient(), existingVisit.getVisitType(), new Date());
+        service.saveVisit(otherVisit);
+        Context.flushSession();
+        Context.clearSession();
+
+        SimpleObject payload = new SimpleObject().add("attributes",
+                java.util.Collections.singletonList(new SimpleObject()
+                        .add("uuid", RestTestConstants1_9.VISIT_ATTRIBUTE_UUID)
+                        .add("value", "1999-01-01")));
+
+        handle(newPostRequest(getURI() + "/" + otherVisit.getUuid(), payload));
+        Context.flushSession();
+        Context.clearSession();
+
+        VisitAttribute reloaded = service.getVisitAttributeByUuid(RestTestConstants1_9.VISIT_ATTRIBUTE_UUID);
+        assertEquals(originalValueRef, reloaded.getValueReference());
+    }
+
 }
