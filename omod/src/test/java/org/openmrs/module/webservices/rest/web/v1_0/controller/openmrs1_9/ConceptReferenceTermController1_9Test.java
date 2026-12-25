@@ -280,4 +280,16 @@ public class ConceptReferenceTermController1_9Test extends MainResourceControlle
 			        "Some Standardized Terminology"), new Parameter("codeOrName", "WGT"), new Parameter("searchType", "invalid"))));
 		});
 	}
+	
+	@Test
+	public void shouldReturnANextLinkOnlyWhenMoreTermsExistForASource() throws Exception {
+		Parameter source = new Parameter("source", "Some Standardized Terminology");
+		
+		SimpleObject firstPage = deserialize(handle(newGetRequest(getURI(), source, new Parameter("limit", "2"))));
+		assertEquals("next", Util.getByPath(firstPage, "links[0]/rel"));
+		
+		SimpleObject everything = deserialize(handle(newGetRequest(getURI(), source, new Parameter("limit", "50"),
+		    new Parameter("includeAll", "true"))));
+		assertNull(everything.get("links"));
+	}
 }
